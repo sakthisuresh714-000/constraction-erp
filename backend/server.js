@@ -29,28 +29,52 @@ const app = express();
 
 // Allowed frontend origins
 const allowedOrigins = (
-  process.env.CLIENT_URL || 'http://localhost:3000,https://constraction-erp.vercel.app'
+  process.env.CLIENT_URL ||
+  'http://localhost:5173,http://localhost:3000,https://constraction-erp.vercel.app'
 )
   .split(',')
-  .map((value) => value.trim())
+  .map((value) => value.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
-app.use(helmet({ crossOriginResourcePolicy: false }));
+// CORS configuration
+const corsOptions = {
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
+      return callback(null, true);
+    }
 
-app.use(cors({
-  origin: allowedOrigins,
-  credentials: true
+    console.log('Blocked CORS origin:', origin);
+
+    return callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true,
+  methods: [
+    'GET',
+    'POST',
+    'PUT',
+    'PATCH',
+    'DELETE',
+    'OPTIONS'
+  ],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization'
+  ]
+};
+
+// Security middleware
+app.use(helmet({
+  crossOriginResourcePolicy: false
 }));
 
-// Handle preflight requests
-app.options('*', cors({
-  origin: allowedOrigins,
-  credentials: true
-}));
+// CORS must execute before API routes
+app.use(cors(corsOptions));
 
+// JSON middleware
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+// Logger
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }
@@ -89,28 +113,35 @@ app.use('/api/safety', require('./src/routes/safetyRoutes'));
 app.use('/api/equipment', require('./src/routes/equipmentRoutes'));
 app.use('/api/documents', require('./src/routes/documentRoutes'));
 
+// 404 handler
 app.use((req, res) => {
   res.status(404).json({
     message: `Route not found: ${req.method} ${req.originalUrl}`
   });
 });
 
+// Global error handler
 app.use(errorHandler);
 
+// Server port
 const PORT = process.env.PORT || 5000;
 
+// Database connection and server startup
 connectDB()
   .then(loadPermissions)
   .then(() => {
     const server = http.createServer(app);
 
+    // Socket.IO configuration
     const io = new Server(server, {
       cors: {
         origin: allowedOrigins,
-        credentials: true
+        credentials: true,
+        methods: ['GET', 'POST']
       }
     });
 
+    // Socket authentication
     io.use(async (socket, next) => {
       try {
         const payload = jwt.verify(
@@ -127,12 +158,14 @@ connectDB()
         }
 
         socket.userId = String(user._id);
+
         next();
       } catch {
         next(new Error('Unauthorized'));
       }
     });
 
+    // Socket connection
     io.on('connection', (socket) => {
       socket.join(`user:${socket.userId}`);
     });
@@ -141,6 +174,7 @@ connectDB()
 
     server.listen(PORT, () => {
       console.log(`API running on port ${PORT}`);
+      console.log('Allowed frontend origins:', allowedOrigins);
     });
   })
   .catch((err) => {
