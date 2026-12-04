@@ -1,0 +1,221 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowLeft, Briefcase, Building2, Calendar, Check, FileText, FolderKanban, Hash, IndianRupee, Landmark, Lock,
+  Mail, MapPin, Package, Percent, Phone, Tag, Upload, User, Wrench,
+} from 'lucide-react';
+import api, { errMsg } from '@/lib/api';
+import { pretty } from '@/lib/format';
+import { useAuth } from '@/context/AuthContext';
+import { usesFormPage, FLASH_KEY } from '@/lib/formPages';
+import { groupFields, iconKeyFor, placeholderFor } from '@/lib/formFields';
+
+const ICONS = {
+  mail: Mail, phone: Phone, lock: Lock, landmark: Landmark, pin: MapPin, rupee: IndianRupee, calendar: Calendar,
+  percent: Percent, text: FileText, project: FolderKanban, building: Building2, user: User, package: Package,
+  briefcase: Briefcase, hash: Hash, tag: Tag, wrench: Wrench,
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const initial = (fields, record, defaults) => {
+  const v = {};
+  fields.forEach((f) => {
+    const raw = record ? record[f.name] : undefined;
+    if (f.type === 'ref') v[f.name] = raw?._id || raw || '';
+    else if (f.type === 'multiref') v[f.name] = Array.isArray(raw) ? raw.map((x) => x?._id || x) : [];
+    else if (f.type === 'date') v[f.name] = raw ? String(raw).slice(0, 10) : !record && f.today ? today() : '';
+    else if (f.type === 'checkbox') v[f.name] = raw ?? f.default ?? false;
+    else if (f.type === 'file') v[f.name] = null;
+    else v[f.name] = raw ?? f.default ?? '';
+  });
+  return { ...v, ...(record ? {} : defaults || {}) };
+};
+
+/** Full-page Add / Edit form for any module in lib/modules.js */
+export default function FormPage({ moduleKey, cfg, id }) {
+  const { can } = useAuth();
+  const isEdit = !!id;
+  const [record, setRecord] = useState(null);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    if (!isEdit) return;
+    api.get(`/${cfg.endpoint}/${id}`).then((r) => setRecord(r.data.data)).catch((e) => setLoadError(errMsg(e)));
+  }, [cfg, id, isEdit]);
+
+  const listHref = `/${moduleKey}`;
+  const back = <Link href={listHref} className="btn-outline mt-4 inline-flex"><ArrowLeft size={16} /> Back to {cfg.title}</Link>;
+
+  if (!usesFormPage(moduleKey, cfg)) return <div className="card p-6"><p className="text-slate-600">This form opens as a pop-up on the {cfg.title} page.</p>{back}</div>;
+  if (!can(cfg.perm, isEdit ? 'u' : 'c') || (isEdit && cfg.noEdit)) return <div className="card p-6"><p className="text-red-600">You do not have permission to {isEdit ? 'edit' : 'add'} {cfg.title.toLowerCase()}.</p>{back}</div>;
+  if (loadError) return <div className="card p-6"><p className="text-red-600">{loadError}</p>{back}</div>;
+  if (isEdit && !record) return <p className="text-slate-500">Loading…</p>;
+
+  return <FormBody moduleKey={moduleKey} cfg={cfg} record={record} listHref={listHref} />;
+}
+
+function FormBody({ moduleKey, cfg, record, listHref }) {
+  const { can } = useAuth();
+  const router = useRouter();
+  const isEdit = !!record?._id;
+
+  const fields = useMemo(() => cfg.fields.filter((f) =>
+    !(isEdit && f.hideOnEdit) && !(!isEdit && f.hideOnCreate) && !(f.ref?.perm && !can(f.ref.perm, 'r'))), [cfg, isEdit, can]);
+  const groups = useMemo(() => groupFields(fields), [fields]);
+
+  const [values, setValues] = useState(() => initial(fields, record, cfg.defaults));
+  const [options, setOptions] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fields.filter((f) => ['ref', 'multiref'].includes(f.type)).forEach((f) => {
+      api.get(`/${f.ref.endpoint}`, { params: { ...(f.ref.query || {}), limit: 500 } })
+        .then((r) => setOptions((o) => ({ ...o, [f.name]: r.data.data })))
+        .catch(() => setOptions((o) => ({ ...o, [f.name]: [] })));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const set = (name, val) => setValues((v) => ({ ...v, [name]: val }));
+  const isReq = (f) => f.required || (!isEdit && f.requiredOnCreate);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError(''); setSaving(true);
+    try {
+      let payload;
+      if (fields.some((f) => f.type === 'file')) {
+        payload = new FormData();
+        Object.entries({ ...(cfg.defaults || {}), ...values }).forEach(([k, v]) => {
+          if (v === '' || v === null || v === undefined) return;
+          payload.append(k, v);
+        });
+      } else {
+        payload = { ...(cfg.defaults || {}) };
+        fields.forEach((f) => {
+          let v = values[f.name];
+          if (f.type === 'number') v = v === '' ? (isEdit ? null : undefined) : Number(v);
+          else if (v === '') v = isEdit ? null : undefined;
+          if (v !== undefined) payload[f.name] = v;
+        });
+      }
+      const res = isEdit ? await api.put(`/${cfg.endpoint}/${record._id}`, payload) : await api.post(`/${cfg.endpoint}`, payload);
+      try { sessionStorage.setItem(FLASH_KEY, res.data.message || `${cfg.singular} ${isEdit ? 'updated' : 'created'}`); } catch { /* storage blocked */ }
+      router.push(listHref);
+    } catch (err) {
+      setError(errMsg(err));
+      setSaving(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const renderInput = (f) => {
+    const Icon = ICONS[iconKeyFor(f, moduleKey)] || FileText;
+    const req = isReq(f);
+    const wrap = (child, top) => (
+      <div className="group relative">
+        <Icon size={17} strokeWidth={1.75} className={`pointer-events-none absolute left-3.5 text-slate-400 transition group-focus-within:text-[#12315F] ${top ? 'top-3.5' : 'top-1/2 -translate-y-1/2'}`} />
+        {child}
+      </div>
+    );
+    const common = { id: f.name, className: 'input pl-11', value: values[f.name] ?? '', onChange: (e) => set(f.name, e.target.value), required: req };
+    switch (f.type) {
+      case 'textarea': return wrap(<textarea {...common} rows={4} placeholder={placeholderFor(f)} />, true);
+      case 'select':
+        return wrap(
+          <select {...common}>{f.options.map((o) => { const val = o.value ?? o; return <option key={val} value={val}>{o.label ?? pretty(val)}</option>; })}</select>,
+        );
+      case 'ref':
+        return wrap(
+          <select {...common}>
+            <option value="">Select {f.label.toLowerCase()}</option>
+            {(options[f.name] || []).map((o) => <option key={o._id} value={o._id}>{o[f.ref.label]}</option>)}
+          </select>,
+        );
+      case 'date': return wrap(<input {...common} type="date" />);
+      case 'number': return wrap(<input {...common} type="number" step="any" min="0" placeholder={placeholderFor(f)} />);
+      case 'multiref': {
+        const sel = values[f.name] || [];
+        const list = options[f.name] || [];
+        return (
+          <div className="flex flex-wrap gap-2 rounded-xl border border-[#D5DBE5] bg-[#FAFBFD] p-3" role="group" aria-label={f.label}>
+            {list.length === 0 && <p className="text-sm text-slate-500">Nothing to select yet.</p>}
+            {list.map((o) => {
+              const on = sel.includes(o._id);
+              return (
+                <button key={o._id} type="button" aria-pressed={on}
+                  onClick={() => set(f.name, on ? sel.filter((x) => x !== o._id) : [...sel, o._id])}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${on ? 'border-[#0A2142] bg-[#0A2142] text-white' : 'border-[#D5DBE5] bg-white text-[#33445E] hover:border-[#12315F]'}`}>
+                  {on && <Check size={14} strokeWidth={2.5} style={{ color: '#D9AF35' }} />}{o[f.ref.label]}
+                </button>
+              );
+            })}
+          </div>
+        );
+      }
+      case 'checkbox':
+        return (
+          <label htmlFor={f.name} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#D5DBE5] bg-white px-4 py-3 transition hover:border-[#12315F]">
+            <input id={f.name} type="checkbox" className="h-5 w-5 accent-[#12315F]" checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
+            <span className="text-sm font-medium text-[#33445E]">{f.label}</span>
+          </label>
+        );
+      case 'file':
+        return (
+          <>
+            <label htmlFor={f.name} className="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-[#C9D3E3] bg-[#F8FAFD] px-5 py-5 transition hover:border-[#12315F]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#0A2142] text-[#D9AF35]"><Upload size={19} /></span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-[#0A2142]">{values[f.name]?.name || 'Click to choose a file'}</span>
+                <span className="block text-xs text-slate-500">{f.label}</span>
+              </span>
+            </label>
+            <input id={f.name} type="file" className="sr-only" required={req} onChange={(e) => set(f.name, e.target.files[0] || null)} />
+          </>
+        );
+      default: {
+        const type = f.type || 'text';
+        return wrap(<input {...common} type={type} placeholder={placeholderFor(f)} autoComplete={type === 'password' ? 'new-password' : undefined} />);
+      }
+    }
+  };
+
+  const showTitles = groups.length > 1;
+
+  return (
+    <form onSubmit={submit} className="mx-auto max-w-4xl space-y-6">
+      <div>
+        <Link href={listHref} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#12315F] hover:text-[#0A2142]"><ArrowLeft size={16} /> {cfg.title}</Link>
+        <h1 className="page-title mt-2">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h1>
+        <p className="mt-1 text-sm text-slate-500">Fields marked <span className="text-red-500">*</span> are required</p>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+
+      {groups.map((g) => (
+        <section key={g.id} className="card border-t-[3px] border-t-[#D9AF35] p-6">
+          {showTitles && <h2 className="mb-5 text-lg font-semibold text-[#0A2142]">{g.title}</h2>}
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {g.fields.map((f) => (
+              <div key={f.name} className={f.full || ['textarea', 'multiref', 'file'].includes(f.type) ? 'sm:col-span-2' : ''}>
+                {f.type !== 'checkbox' && (
+                  <label htmlFor={f.name} className="label">{f.label}{isReq(f) && <span className="text-red-500"> *</span>}</label>
+                )}
+                {renderInput(f)}
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      <div className="flex justify-end gap-3 pb-6">
+        <Link href={listHref} className="btn-outline">Cancel</Link>
+        <button type="submit" disabled={saving} className="btn-primary min-w-[8.5rem]">{saving ? 'Saving…' : isEdit ? 'Save changes' : `Save ${cfg.singular.toLowerCase()}`}</button>
+      </div>
+    </form>
+  );
+}
