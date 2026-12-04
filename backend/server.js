@@ -1,4 +1,6 @@
+
 require('dotenv').config();
+
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
@@ -6,28 +8,62 @@ const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const connectDB = require('./src/config/db'); // must load before models (sets global toJSON options)
+
+const connectDB = require('./src/config/db');
 const { loadPermissions } = require('./src/config/permissionStore');
 const errorHandler = require('./src/middleware/error');
 
+// Environment validation
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error('JWT_SECRET must be configured with at least 32 characters');
 }
-if (process.env.NODE_ENV === 'production' && (!process.env.MONGO_URI || !process.env.CLIENT_URL)) {
-  throw new Error('Production requires both MONGO_URI and CLIENT_URL');
+
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.MONGODB_URI || !process.env.CLIENT_URL)
+) {
+  throw new Error('Production requires MONGODB_URI and CLIENT_URL');
 }
 
 const app = express();
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:3000'||'https://constraction-erp.vercel.app').split(',').map((value) => value.trim()).filter(Boolean);
+
+// Allowed frontend origins
+const allowedOrigins = (
+  process.env.CLIENT_URL || 'http://localhost:3000,https://constraction-erp.vercel.app'
+)
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
-app.use(cors({ origin: allowedOrigins, credentials: true }));
+
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true
+}));
+
+// Handle preflight requests
+app.options('*', cors({
+  origin: allowedOrigins,
+  credentials: true
+}));
+
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
-app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Construction ERP API' }));
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('dev'));
+}
 
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    name: 'Construction ERP API'
+  });
+});
+
+// API routes
 app.use('/api/auth', require('./src/routes/authRoutes'));
 app.use('/api/notifications', require('./src/routes/notificationRoutes'));
 app.use('/api/payroll', require('./src/routes/payrollRoutes'));
@@ -53,28 +89,59 @@ app.use('/api/safety', require('./src/routes/safetyRoutes'));
 app.use('/api/equipment', require('./src/routes/equipmentRoutes'));
 app.use('/api/documents', require('./src/routes/documentRoutes'));
 
-app.use((req, res) => res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` }));
+app.use((req, res) => {
+  res.status(404).json({
+    message: `Route not found: ${req.method} ${req.originalUrl}`
+  });
+});
+
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
+
 connectDB()
   .then(loadPermissions)
   .then(() => {
     const server = http.createServer(app);
-    // Real-time notifications (Topbar bell connects here with the login token)
-    const io = new Server(server, { cors: { origin: allowedOrigins, credentials: true } });
+
+    const io = new Server(server, {
+      cors: {
+        origin: allowedOrigins,
+        credentials: true
+      }
+    });
+
     io.use(async (socket, next) => {
       try {
-        const payload = jwt.verify(socket.handshake.auth?.token, process.env.JWT_SECRET);
-        const user = await require('./src/models/User').findById(payload.id).select('_id isActive');
-        if (!user || !user.isActive) return next(new Error('Unauthorized'));
+        const payload = jwt.verify(
+          socket.handshake.auth?.token,
+          process.env.JWT_SECRET
+        );
+
+        const user = await require('./src/models/User')
+          .findById(payload.id)
+          .select('_id isActive');
+
+        if (!user || !user.isActive) {
+          return next(new Error('Unauthorized'));
+        }
+
         socket.userId = String(user._id);
         next();
-      } catch { next(new Error('Unauthorized')); }
+      } catch {
+        next(new Error('Unauthorized'));
+      }
     });
-    io.on('connection', (socket) => { socket.join(`user:${socket.userId}`); });
-    global.io = io; // utils/notifications.js emits through this
-    server.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+
+    io.on('connection', (socket) => {
+      socket.join(`user:${socket.userId}`);
+    });
+
+    global.io = io;
+
+    server.listen(PORT, () => {
+      console.log(`API running on port ${PORT}`);
+    });
   })
   .catch((err) => {
     console.error('Startup failed:', err.message);
