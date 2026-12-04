@@ -18,7 +18,7 @@ if (process.env.NODE_ENV === 'production' && (!process.env.MONGO_URI || !process
 }
 
 const app = express();
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:3000').split(',').map((value) => value.trim()).filter(Boolean);
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:3000'||'https://constraction-erp.vercel.app').split(',').map((value) => value.trim()).filter(Boolean);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({ origin: allowedOrigins, credentials: true }));
