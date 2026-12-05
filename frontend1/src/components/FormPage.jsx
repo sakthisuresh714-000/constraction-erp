@@ -142,15 +142,15 @@ function FormBody({ moduleKey, cfg, record, listHref }) {
         const sel = values[f.name] || [];
         const list = options[f.name] || [];
         return (
-          <div className="flex flex-wrap gap-2 rounded-xl border border-[#D5DBE5] bg-[#FAFBFD] p-3" role="group" aria-label={f.label}>
+          <div className="flex flex-wrap gap-2 rounded-xl border border-[#D2DAE6] bg-[#F8FAFD] p-3.5" role="group" aria-label={f.label}>
             {list.length === 0 && <p className="text-sm text-slate-500">Nothing to select yet.</p>}
             {list.map((o) => {
               const on = sel.includes(o._id);
               return (
                 <button key={o._id} type="button" aria-pressed={on}
                   onClick={() => set(f.name, on ? sel.filter((x) => x !== o._id) : [...sel, o._id])}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${on ? 'border-[#0A2142] bg-[#0A2142] text-white' : 'border-[#D5DBE5] bg-white text-[#33445E] hover:border-[#12315F]'}`}>
-                  {on && <Check size={14} strokeWidth={2.5} style={{ color: '#D9AF35' }} />}{o[f.ref.label]}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${on ? 'border-[#D9AF35]/60 bg-[#0A2142] text-white shadow-sm' : 'border-[#D2DAE6] bg-white text-[#33445E] hover:border-[#0A2142]'}`}>
+                  {on && <Check size={14} strokeWidth={2.5} style={{ color: '#F3DC8D' }} />}{o[f.ref.label]}
                 </button>
               );
             })}
@@ -159,16 +159,16 @@ function FormBody({ moduleKey, cfg, record, listHref }) {
       }
       case 'checkbox':
         return (
-          <label htmlFor={f.name} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#D5DBE5] bg-white px-4 py-3 transition hover:border-[#12315F]">
-            <input id={f.name} type="checkbox" className="h-5 w-5 accent-[#12315F]" checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
-            <span className="text-sm font-medium text-[#33445E]">{f.label}</span>
+          <label htmlFor={f.name} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#D2DAE6] bg-[#FAFBFD] px-4 py-3.5 transition hover:border-[#0A2142]">
+            <input id={f.name} type="checkbox" className="h-5 w-5 accent-[#0A2142]" checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
+            <span className="text-sm font-medium text-[#2D3F5B]">{f.label}</span>
           </label>
         );
       case 'file':
         return (
           <>
-            <label htmlFor={f.name} className="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-[#C9D3E3] bg-[#F8FAFD] px-5 py-5 transition hover:border-[#12315F]">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#0A2142] text-[#D9AF35]"><Upload size={19} /></span>
+            <label htmlFor={f.name} className="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-[#C7D2E2] bg-[#F8FAFD] px-5 py-5 transition hover:border-[#D9AF35] hover:bg-[#FDF6DF]/35">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0A2142] text-[#F3DC8D] ring-1 ring-[#D9AF35]/35"><Upload size={19} /></span>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-[#0A2142]">{values[f.name]?.name || 'Click to choose a file'}</span>
                 <span className="block text-xs text-slate-500">{f.label}</span>
@@ -188,18 +188,26 @@ function FormBody({ moduleKey, cfg, record, listHref }) {
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <Link href={listHref} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#12315F] hover:text-[#0A2142]"><ArrowLeft size={16} /> {cfg.title}</Link>
-        <h1 className="page-title mt-2">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h1>
-        <p className="mt-1 text-sm text-slate-500">Fields marked <span className="text-red-500">*</span> are required</p>
+      <div className="card relative overflow-hidden border-[#0B1B36]/15 bg-gradient-to-r from-[#060D1A] via-[#0B1B36] to-[#132B52] p-6 text-white shadow-[0_22px_50px_-22px_rgba(4,10,20,0.75)] sm:p-7">
+        <span className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#9E7412] via-[#F6E3A1] to-[#D9AF35]" />
+        <Link href={listHref} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#F6E3A1] backdrop-blur-sm transition hover:border-[#D9AF35]/50 hover:bg-white/15">
+          <ArrowLeft size={14} /> {cfg.title}
+        </Link>
+        <h1 className="font-display mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h1>
+        <p className="mt-1 text-sm text-[#B8C6DC]">Fields marked <span className="text-[#F6E3A1]">*</span> are required</p>
       </div>
 
-      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
 
-      {groups.map((g) => (
-        <section key={g.id} className="card border-t-[3px] border-t-[#D9AF35] p-6">
-          {showTitles && <h2 className="mb-5 text-lg font-semibold text-[#0A2142]">{g.title}</h2>}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      {groups.map((g, gi) => (
+        <section key={g.id} className="card animate-card overflow-hidden border-t-[3px] border-t-[#D9AF35]" style={{ animationDelay: `${gi * 45}ms` }}>
+          {showTitles && (
+            <div className="flex items-center gap-3 border-b border-[#EDF1F7] bg-[#FAFBFD] px-6 py-4">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0B1B36] text-xs font-bold text-[#F6E3A1]">{gi + 1}</span>
+              <h2 className="text-lg font-bold text-[#0B1B36]">{g.title}</h2>
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-5 p-6 sm:grid-cols-2 sm:p-7">
             {g.fields.map((f) => (
               <div key={f.name} className={f.full || ['textarea', 'multiref', 'file'].includes(f.type) ? 'sm:col-span-2' : ''}>
                 {f.type !== 'checkbox' && (
@@ -214,7 +222,7 @@ function FormBody({ moduleKey, cfg, record, listHref }) {
 
       <div className="flex justify-end gap-3 pb-6">
         <Link href={listHref} className="btn-outline">Cancel</Link>
-        <button type="submit" disabled={saving} className="btn-primary min-w-[8.5rem]">{saving ? 'Saving…' : isEdit ? 'Save changes' : `Save ${cfg.singular.toLowerCase()}`}</button>
+        <button type="submit" disabled={saving} className="btn-primary min-w-[9rem]">{saving ? 'Saving…' : isEdit ? 'Save changes' : `Save ${cfg.singular.toLowerCase()}`}</button>
       </div>
     </form>
   );

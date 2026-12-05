@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, Clock, Eye, Layers, Pencil, Plus, Search, Trash2, UserCheck, UserX, Users, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Eye, Layers, Pencil, Plus, Search, Trash2, UserCheck, UserX, Users, X } from 'lucide-react';
 import api, { errMsg } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
@@ -9,7 +9,7 @@ import Badge from '@/components/Badge';
 /* ───────── Attendance module: navy + gold ───────── */
 const NAVY = '#0A2142';
 const GOLD = '#D9AF35';
-const GOLD_GRADIENT = 'linear-gradient(180deg,#E2BD45 0%,#C9971A 100%)';
+const GOLD_GRADIENT = 'linear-gradient(180deg,#F0D272 0%,#D4A426 100%)';
 
 const STATUS_OPTIONS = [
   { value: 'present', label: 'Present' },
@@ -24,7 +24,7 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 function GoldButton({ children, className = '', ...props }) {
   return (
     <button {...props} style={{ background: GOLD_GRADIENT }}
-      className={`inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-semibold text-[#0A2142] shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_1px_2px_rgba(10,33,66,.25)] transition hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 ${className}`}>
+      className={`inline-flex items-center justify-center gap-2 rounded-[11px] border border-[#F3DC8D]/80 px-4 py-2.5 text-sm font-semibold text-[#071730] shadow-[inset_0_1px_0_rgba(255,255,255,.45),0_4px_14px_-4px_rgba(166,123,20,.45)] transition hover:-translate-y-px hover:brightness-105 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55 ${className}`}>
       {children}
     </button>
   );
@@ -33,7 +33,7 @@ function GoldButton({ children, className = '', ...props }) {
 function NavyButton({ children, className = '', ...props }) {
   return (
     <button {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-[10px] border border-[#0A2142] bg-[#0A2142] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#12315F] disabled:cursor-not-allowed disabled:opacity-55 ${className}`}>
+      className={`btn-primary ${className}`}>
       {children}
     </button>
   );
@@ -41,12 +41,13 @@ function NavyButton({ children, className = '', ...props }) {
 
 function StatBox({ icon: Icon, label, value, sub }) {
   return (
-    <div className="card flex items-center gap-4 border-l-[3px] p-5" style={{ borderLeftColor: GOLD }}>
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ background: NAVY, color: GOLD }}><Icon size={22} /></div>
+    <div className="card group relative flex items-center gap-4 overflow-hidden border-t-[3px] border-t-[#D9AF35] p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-18px_rgba(6,13,26,0.28)]">
+      <span className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#D9AF35]/10 blur-xl" />
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#14305B] to-[#060D1A] text-[#F6E3A1] ring-1 ring-[#D9AF35]/40 shadow-sm"><Icon size={22} /></div>
       <div className="min-w-0">
-        <p className="text-sm text-slate-500">{label}</p>
-        <p className="font-display text-3xl font-bold leading-tight text-[#0A2142]">{value ?? '—'}</p>
-        {sub && <p className="text-xs text-slate-500">{sub}</p>}
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+        <p className="font-display mt-0.5 text-3xl font-extrabold leading-tight text-[#0B1B36] tabular-nums">{value ?? '—'}</p>
+        {sub && <p className="mt-0.5 text-xs font-medium text-slate-500">{sub}</p>}
       </div>
     </div>
   );
@@ -54,8 +55,8 @@ function StatBox({ icon: Icon, label, value, sub }) {
 
 function Overlay({ children, onClose, wide }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#06152B]/60 p-4 backdrop-blur-sm sm:py-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`card w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} border-t-[3px] shadow-[0_30px_80px_-20px_rgba(6,21,43,.55)]`} style={{ borderTopColor: GOLD }}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#040A14]/70 p-4 backdrop-blur-md sm:py-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`card animate-modal w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} overflow-hidden border-[#D9AF35]/30 shadow-[0_36px_95px_-20px_rgba(4,10,20,0.75)]`}>
         {children}
       </div>
     </div>
@@ -64,12 +65,13 @@ function Overlay({ children, onClose, wide }) {
 
 function ModalHead({ title, sub, onClose }) {
   return (
-    <div className="flex items-start justify-between border-b border-[#E3E7EE] px-6 py-5">
+    <div className="relative flex items-start justify-between border-b border-white/10 bg-gradient-to-r from-[#060D1A] via-[#0B1B36] to-[#132B52] px-6 py-5 text-white">
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-gradient-to-r from-[#9E7412] via-[#F6E3A1] to-[#D9AF35]" />
       <div>
-        <h2 className="text-2xl font-semibold text-[#0A2142]">{title}</h2>
-        {sub && <p className="mt-0.5 text-sm text-slate-500">{sub}</p>}
+        <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">{title}</h2>
+        {sub && <p className="mt-0.5 text-sm text-[#B8C6DC]">{sub}</p>}
       </div>
-      <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#0A2142]" aria-label="Close"><X size={20} /></button>
+      <button type="button" onClick={onClose} className="rounded-xl border border-white/15 bg-white/10 p-1.5 text-[#F6E3A1] transition hover:bg-white/20" aria-label="Close"><X size={18} /></button>
     </div>
   );
 }
@@ -86,6 +88,8 @@ export default function AttendancePage() {
   const [rows, setRows] = useState([]);
   const [filters, setFilters] = useState({ from: localDate(), to: localDate(), status: '', approvalStatus: '', search: '' });
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(15);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -118,6 +122,7 @@ export default function AttendancePage() {
         },
       });
       setRows(r.data.data);
+      setPage(1);
     } catch (e) { setError(errMsg(e)); }
     finally { setLoading(false); }
   }, [filters, project]);
@@ -159,17 +164,23 @@ export default function AttendancePage() {
   const hasActions = true;
   const colSpan = 10;
   const set = (k, v) => setFilters((f) => ({ ...f, [k]: v }));
+  const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const pagedRows = rows.slice((safePage - 1) * perPage, safePage * perPage);
 
   return (
     <div className="space-y-6">
       {/* header */}
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="card flex flex-wrap items-center justify-between gap-4 border-t-[3px] border-t-[#D9AF35] p-5 sm:px-6">
         <div>
           <h1 className="page-title">Attendance</h1>
-          <p className="mt-1 text-sm text-slate-500">Daily presence, absence and overtime for staff and site labour</p>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D9AF35]" aria-hidden="true" />
+            <p className="text-sm text-slate-500">Daily presence, absence and overtime for staff and site labour</p>
+          </div>
         </div>
         {canCreate && (
-          <div className="ml-auto flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3">
             <NavyButton onClick={() => setEntry({})}><Plus size={16} strokeWidth={2.25} /> Individual Attendance</NavyButton>
             <GoldButton onClick={() => setBulkOpen(true)}><Layers size={16} strokeWidth={2.25} /> Bulk Attendance</GoldButton>
           </div>
@@ -177,7 +188,7 @@ export default function AttendancePage() {
       </div>
 
       {/* date + project */}
-      <div className="card grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+      <div className="card grid grid-cols-1 gap-4 border-t-[3px] border-t-[#0A2142] p-5 sm:grid-cols-2">
         <div>
           <label htmlFor="att-date" className="label">Attendance Date</label>
           <input id="att-date" type="date" className="input" value={date} onChange={(e) => e.target.value && changeDate(e.target.value)} />
@@ -202,8 +213,8 @@ export default function AttendancePage() {
 
       {/* HR verification banner */}
       {isHR && summary?.pendingApproval > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border px-5 py-4" style={{ borderColor: 'rgba(217,175,53,.6)', background: 'rgba(217,175,53,.1)' }}>
-          <Clock size={20} style={{ color: '#A97C14' }} />
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border px-5 py-4 shadow-sm" style={{ borderColor: 'rgba(217,175,53,.65)', background: 'linear-gradient(90deg, rgba(253,246,223,0.9), rgba(255,255,255,0.9))' }}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0A2142] text-[#F3DC8D]"><Clock size={18} /></span>
           <p className="text-sm font-medium text-[#0A2142]">{summary.pendingApproval} attendance record(s) marked by supervisors are waiting for your verification.</p>
           <GoldButton className="ml-auto" onClick={approveAllPending}><Check size={16} strokeWidth={2.5} /> Approve all pending</GoldButton>
         </div>
@@ -211,7 +222,7 @@ export default function AttendancePage() {
 
       {/* 4. table */}
       <div className="card overflow-hidden">
-        <div className="flex flex-wrap items-end gap-3 border-b border-[#E3E7EE] p-4">
+        <div className="flex flex-wrap items-end gap-3 border-b border-[#E2E7F0] bg-[#FAFBFD] p-4 sm:p-5">
           <div className="min-w-[9rem]">
             <label htmlFor="f-from" className="label">From</label>
             <input id="f-from" type="date" className="input" value={filters.from} onChange={(e) => set('from', e.target.value)} />
@@ -236,43 +247,54 @@ export default function AttendancePage() {
               <option value="rejected">Rejected</option>
             </select>
           </div>
-          <div className="relative min-w-[12rem] flex-1">
-            <Search size={16} strokeWidth={1.75} className="absolute left-3.5 top-[2.35rem] -translate-y-1/2 text-slate-400" />
+          <div className="group relative min-w-[12rem] flex-1">
+            <Search size={16} strokeWidth={1.85} className="absolute left-3.5 top-[2.45rem] -translate-y-1/2 text-slate-400 transition group-focus-within:text-[#0A2142]" />
             <label htmlFor="f-search" className="label">Search</label>
             <input id="f-search" className="input pl-10" placeholder="Employee name or ID" value={filters.search} onChange={(e) => set('search', e.target.value)} />
           </div>
         </div>
 
-        {error && <p role="alert" className="m-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="m-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr>
                 {['Date', 'Employee', 'Project', 'Site', 'Check-in', 'Check-out', 'Status', 'Approval', 'OT Hours'].map((h) => (
-                  <th key={h} className="th bg-[#0A2142] text-white" style={{ borderBottom: `2px solid ${GOLD}` }}>{h}</th>
+                  <th key={h} className="th">{h}</th>
                 ))}
-                {hasActions && <th className="th bg-[#0A2142] text-right text-white" style={{ borderBottom: `2px solid ${GOLD}` }}>Actions</th>}
+                {hasActions && <th className="th text-right">Actions</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EDF0F5]">
-              {loading && <tr><td className="td py-12 text-center text-slate-500" colSpan={colSpan}>Loading…</td></tr>}
+            <tbody className="divide-y divide-[#EDF1F7]">
+              {loading && (
+                <>
+                  <tr className="sr-only"><td colSpan={colSpan}>Loading…</td></tr>
+                  {Array.from({ length: 6 }, (_, r) => (
+                    <tr key={`sk-${r}`}>
+                      {Array.from({ length: colSpan }, (__, c) => (
+                        <td key={c} className="td"><div className="skeleton h-4 w-full max-w-[110px] rounded-md" /></td>
+                      ))}
+                    </tr>
+                  ))}
+                </>
+              )}
               {!loading && rows.length === 0 && (
                 <tr>
                   <td colSpan={colSpan}>
                     <div className="flex flex-col items-center px-4 py-14 text-center">
-                      <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-full" style={{ background: NAVY, color: GOLD }}><CalendarDays size={24} strokeWidth={1.5} /></span>
-                      <p className="font-display text-xl font-semibold text-[#0A2142]">No attendance found</p>
-                      <p className="mt-1 max-w-sm text-sm text-slate-500">{canCreate ? 'Use Bulk Attendance to mark a whole site in one go.' : 'Records will show up here once they are marked.'}</p>
+                      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#14305B] to-[#060D1A] text-[#F6E3A1] shadow-[0_14px_30px_-10px_rgba(6,13,26,0.55)] ring-1 ring-[#D9AF35]/40"><CalendarDays size={26} strokeWidth={1.6} /></span>
+                      <p className="font-display text-xl font-bold text-[#0B1B36]">No attendance found</p>
+                      <p className="mt-1.5 max-w-sm text-sm text-slate-500">{canCreate ? 'Use Bulk Attendance to mark a whole site in one go.' : 'Records will show up here once they are marked.'}</p>
                     </div>
                   </td>
                 </tr>
               )}
-              {!loading && rows.map((row) => (
+              {!loading && pagedRows.map((row) => (
                 <tr key={row._id}>
                   <td className="td whitespace-nowrap">{fmtDate(row.date)}</td>
                   <td className="td">
-                    <p className="font-medium text-[#0A2142]">{row.employee?.name || '—'}</p>
+                    <p className="font-semibold text-[#0A2142]">{row.employee?.name || '—'}</p>
                     <p className="text-xs text-slate-500">{row.employee?.code}</p>
                   </td>
                   <td className="td">{row.project?.name || <span className="text-slate-300">—</span>}</td>
@@ -285,14 +307,14 @@ export default function AttendancePage() {
                   <td className="td">
                     <div className="flex items-center justify-end gap-1">
                       {isHR && row.approvalStatus !== 'approved' && (
-                        <button onClick={() => review([row._id], 'approved')} className="rounded-md p-1.5 text-[#1B6B4B] transition hover:bg-emerald-50" title="Approve" aria-label="Approve"><Check size={16} strokeWidth={2.25} /></button>
+                        <button onClick={() => review([row._id], 'approved')} className="rounded-lg p-1.5 text-[#1B6B4B] transition hover:bg-emerald-50" title="Approve" aria-label="Approve"><Check size={16} strokeWidth={2.25} /></button>
                       )}
                       {isHR && row.approvalStatus === 'pending' && (
-                        <button onClick={() => review([row._id], 'rejected')} className="rounded-md p-1.5 text-[#A63C34] transition hover:bg-red-50" title="Reject" aria-label="Reject"><X size={16} strokeWidth={2.25} /></button>
+                        <button onClick={() => review([row._id], 'rejected')} className="rounded-lg p-1.5 text-[#A63C34] transition hover:bg-red-50" title="Reject" aria-label="Reject"><X size={16} strokeWidth={2.25} /></button>
                       )}
-                      <button onClick={() => setView(row)} className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#0A2142]" title="View" aria-label="View"><Eye size={16} strokeWidth={1.75} /></button>
-                      {canEdit && <button onClick={() => setEntry({ record: row })} className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#0A2142]" title="Edit" aria-label="Edit"><Pencil size={16} strokeWidth={1.75} /></button>}
-                      {canDelete && <button onClick={() => remove(row)} className="rounded-md p-1.5 text-slate-500 transition hover:bg-red-50 hover:text-red-600" title="Delete" aria-label="Delete"><Trash2 size={16} strokeWidth={1.75} /></button>}
+                      <button onClick={() => setView(row)} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-[#EEF2F8] hover:text-[#0A2142]" title="View" aria-label="View"><Eye size={16} strokeWidth={1.75} /></button>
+                      {canEdit && <button onClick={() => setEntry({ record: row })} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-[#EEF2F8] hover:text-[#0A2142]" title="Edit" aria-label="Edit"><Pencil size={16} strokeWidth={1.75} /></button>}
+                      {canDelete && <button onClick={() => remove(row)} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-50 hover:text-red-600" title="Delete" aria-label="Delete"><Trash2 size={16} strokeWidth={1.75} /></button>}
                     </div>
                   </td>
                 </tr>
@@ -300,7 +322,34 @@ export default function AttendancePage() {
             </tbody>
           </table>
         </div>
-        {!loading && rows.length > 0 && <p className="border-t border-[#E3E7EE] px-5 py-3 text-xs text-slate-500">{rows.length} {rows.length === 1 ? 'record' : 'records'}</p>}
+        {!loading && rows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DDE3EE] bg-[#F7F9FC] px-5 py-3.5">
+            <div className="flex items-center gap-3">
+              <p className="text-xs font-semibold text-slate-500 tabular-nums">{rows.length} {rows.length === 1 ? 'record' : 'records'}</p>
+              <select
+                aria-label="Rows per page"
+                value={perPage}
+                onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}
+                className="rounded-lg border border-[#CFD7E5] bg-white px-2 py-1 text-xs font-semibold text-[#0B1B36] outline-none focus:border-[#0B1B36]"
+              >
+                {[10, 15, 25, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={safePage === 1} aria-label="Previous page"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#CFD7E5] bg-white text-[#0B1B36] transition hover:border-[#0B1B36] disabled:cursor-not-allowed disabled:opacity-40">
+                  <ChevronLeft size={15} />
+                </button>
+                <span className="px-2 text-xs font-bold text-[#0B1B36] tabular-nums">{safePage} / {totalPages}</span>
+                <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={safePage === totalPages} aria-label="Next page"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#CFD7E5] bg-white text-[#0B1B36] transition hover:border-[#0B1B36] disabled:cursor-not-allowed disabled:opacity-40">
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {bulkOpen && (
@@ -316,8 +365,8 @@ export default function AttendancePage() {
       {view && <ViewModal row={view} onClose={() => setView(null)} />}
 
       {toast && (
-        <div role="status" className={`fixed bottom-6 right-6 z-[60] flex items-center gap-3 overflow-hidden rounded-xl py-3 pl-5 pr-6 text-sm font-medium text-white shadow-[0_20px_50px_-15px_rgba(6,21,43,.6)] ${toast.type === 'error' ? 'bg-[#8F2F28]' : 'bg-[#0A2142]'}`}>
-          <span className="absolute inset-y-0 left-0 w-1" style={{ background: toast.type === 'error' ? '#FCA5A5' : GOLD }} />
+        <div role="status" className={`animate-toast fixed bottom-6 right-6 z-[60] flex items-center gap-3 overflow-hidden rounded-xl border border-white/10 py-3.5 pl-5 pr-6 text-sm font-medium text-white shadow-[0_24px_60px_-15px_rgba(4,14,31,0.65)] ${toast.type === 'error' ? 'bg-[#8F2F28]' : 'bg-[#0A2142]'}`}>
+          <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: toast.type === 'error' ? '#FCA5A5' : GOLD }} />
           {toast.msg}
         </div>
       )}
@@ -471,7 +520,7 @@ function BulkModal({ projects, officeOption, initialDate, initialProject, onClos
         {!project && <p className="rounded-lg border border-dashed border-[#D5DBE5] p-6 text-center text-sm text-slate-500">Select a project to load its workers.</p>}
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       </div>
-      <div className="flex justify-end gap-3 rounded-b-[14px] border-t border-[#E3E7EE] bg-[#F8F9FC] px-6 py-4">
+      <div className="flex justify-end gap-3 border-t border-[#E2E7F0] bg-[#F7F9FC] px-6 py-4">
         <button type="button" onClick={onClose} className="btn-outline">Cancel</button>
         <GoldButton type="button" onClick={save} disabled={saving || !editable.length}>{saving ? 'Saving…' : `Save attendance${editable.length ? ` (${editable.length})` : ''}`}</GoldButton>
       </div>
@@ -582,7 +631,7 @@ function EntryModal({ record, projects, initialDate, initialProject, onClose, on
           </div>
         </div>
         {error && <p role="alert" className="mx-6 mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end gap-3 rounded-b-[14px] border-t border-[#E3E7EE] bg-[#F8F9FC] px-6 py-4">
+        <div className="flex justify-end gap-3 border-t border-[#E2E7F0] bg-[#F7F9FC] px-6 py-4">
           <button type="button" onClick={onClose} className="btn-outline">Cancel</button>
           <GoldButton type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</GoldButton>
         </div>
@@ -606,18 +655,18 @@ function ViewModal({ row, onClose }) {
   return (
     <Overlay onClose={onClose}>
       <ModalHead title="Attendance details" onClose={onClose} />
-      <div className="grid grid-cols-1 gap-x-8 gap-y-4 px-6 py-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 px-6 py-6 sm:grid-cols-2">
         {items.map(([k, val]) => (
-          <div key={k}>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{k}</p>
-            <p className="mt-0.5 text-sm font-medium text-[#0A2142]">{val}</p>
+          <div key={k} className="rounded-xl border border-[#E9EEF6] bg-[#FAFBFD] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{k}</p>
+            <p className="mt-1 text-sm font-semibold text-[#0A2142]">{val}</p>
           </div>
         ))}
-        <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</p><div className="mt-1"><Badge value={row.status} /></div></div>
-        <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Approval</p><div className="mt-1"><Badge value={row.approvalStatus || 'pending'} /></div></div>
-        {row.remarks && <div className="sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Remarks</p><p className="mt-0.5 text-sm text-slate-700">{row.remarks}</p></div>}
+        <div className="rounded-xl border border-[#E9EEF6] bg-[#FAFBFD] px-3.5 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Status</p><div className="mt-1.5"><Badge value={row.status} /></div></div>
+        <div className="rounded-xl border border-[#E9EEF6] bg-[#FAFBFD] px-3.5 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Approval</p><div className="mt-1.5"><Badge value={row.approvalStatus || 'pending'} /></div></div>
+        {row.remarks && <div className="rounded-xl border border-[#E9EEF6] bg-[#FAFBFD] px-3.5 py-2.5 sm:col-span-2"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Remarks</p><p className="mt-1 text-sm text-slate-700">{row.remarks}</p></div>}
       </div>
-      <div className="flex justify-end rounded-b-[14px] border-t border-[#E3E7EE] bg-[#F8F9FC] px-6 py-4">
+      <div className="flex justify-end border-t border-[#E2E7F0] bg-[#F7F9FC] px-6 py-4">
         <button type="button" onClick={onClose} className="btn-outline">Close</button>
       </div>
     </Overlay>

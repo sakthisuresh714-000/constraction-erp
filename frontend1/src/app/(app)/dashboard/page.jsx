@@ -1,26 +1,167 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowUpRight, Banknote, Boxes, CalendarDays, CheckCircle2, ClipboardList, FolderKanban, HardHat, ListChecks, Mail, Moon, Phone, ShieldAlert, Sun, Sunset, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AlertTriangle, ArrowUpRight, Banknote, BarChart3, Boxes, CalendarDays, CheckCircle2, ClipboardList, FolderKanban, HardHat, ListChecks, Mail, Moon, Phone, ShieldAlert, Sun, Sunset, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react';
 import api, { errMsg } from '@/lib/api';
 import { moneyShort } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 
-// Progress drawn as ten building floors: each filled floor = 10% complete
+// Smooth count-up animation for numbers & formatted currency strings (always settles on exact value)
+function AnimatedValue({ value }) {
+  const [display, setDisplay] = useState(value);
+  const rafRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setDisplay(value);
+      return;
+    }
+    const raw = String(value ?? '');
+    const match = raw.match(/^([^-\d]*)(-?[\d,]+(?:\.\d+)?)(.*)$/);
+    if (!match) {
+      setDisplay(value);
+      return;
+    }
+    const [, prefix, numStr, suffix] = match;
+    const target = Number(numStr.replace(/,/g, ''));
+    if (!Number.isFinite(target) || target === 0) {
+      setDisplay(value);
+      return;
+    }
+    const decimals = numStr.includes('.') ? numStr.split('.')[1].length : 0;
+    const hasComma = numStr.includes(',');
+    const duration = 680;
+    const start = performance.now();
+
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      if (t >= 1) {
+        setDisplay(value);
+        return;
+      }
+      const cur = target * eased;
+      const formatted = decimals > 0
+        ? cur.toFixed(decimals)
+        : hasComma
+          ? Math.round(cur).toLocaleString('en-IN')
+          : String(Math.round(cur));
+      setDisplay(`${prefix}${formatted}${suffix}`);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, [value]);
+
+  return <>{display}</>;
+}
+
+// Circular radial progress indicator for percentage-based KPIs
+function RadialRing({ value = 0, dark = false, color = '#D9AF35', size = 44 }) {
+  const pctVal = Math.max(0, Math.min(100, Number(value) || 0));
+  const r = (size - 6) / 2;
+  const c = 2 * Math.PI * r;
+  const offset = c - (pctVal / 100) * c;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90 shrink-0" aria-hidden="true">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={dark ? 'rgba(255,255,255,0.12)' : 'rgba(11,27,54,0.08)'} strokeWidth="4" />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        className="transition-all duration-700 ease-out"
+      />
+    </svg>
+  );
+}
+
+// Progress drawn as ten illuminated building floors: each filled floor = 10% complete
 function Floors({ value = 0 }) {
   const filled = Math.round(Math.min(100, Math.max(0, value)) / 10);
   return (
-    <div className="flex gap-[3px]" role="img" aria-label={`${value}% complete`}>
+    <div className="flex gap-1.5" role="img" aria-label={`${value}% complete`}>
       {Array.from({ length: 10 }, (_, i) => (
-        <span key={i} className="h-3 flex-1 rounded-[3px]"
-          style={{ background: i < filled ? '#D9AF35' : '#E8ECF3' }} />
+        <span
+          key={i}
+          className="h-3.5 flex-1 rounded-[5px] transition-all duration-500"
+          style={i < filled
+            ? {
+                background: 'linear-gradient(180deg, #F6E3A1 0%, #DFB53D 58%, #B88714 100%)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.5), 0 2px 6px -2px rgba(158,116,18,0.45)',
+              }
+            : { background: '#E7ECF4' }}
+        />
       ))}
     </div>
   );
 }
 
-// Premium welcome card: greeting, who is logged in, live date / time and a quick look at the day
+// Custom dark obsidian glass tooltip for Recharts
+function ChartTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-xl border border-[#D9AF35]/35 bg-[#060D1A]/95 px-4 py-3 text-xs text-white shadow-[0_18px_40px_-10px_rgba(4,10,20,0.7)] backdrop-blur-xl">
+      <p className="mb-2 font-display text-sm font-bold text-[#F6E3A1]">{label}</p>
+      <div className="space-y-1.5">
+        {payload.map((entry) => (
+          <div key={entry.dataKey} className="flex items-center justify-between gap-5">
+            <span className="flex items-center gap-2 text-[#CBD6E8]">
+              <span className="h-2 w-2 rounded-full" style={{ background: entry.dataKey === 'income' ? '#E2BC4B' : '#4E7AC7' }} />
+              {entry.name}
+            </span>
+            <span className="font-semibold text-white tabular-nums">{moneyShort(entry.value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Skeleton loading view matching the dashboard architecture
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-7">
+      <span className="sr-only">Loading dashboard…</span>
+      <div className="h-52 w-full rounded-3xl bg-[#0B1B36]/15 p-6 sm:p-8">
+        <div className="flex flex-wrap items-center gap-6">
+          <div className="skeleton h-20 w-20 rounded-2xl" />
+          <div className="flex-1 space-y-3">
+            <div className="skeleton h-4 w-32 rounded-full" />
+            <div className="skeleton h-9 w-64 rounded-xl" />
+            <div className="skeleton h-5 w-48 rounded-full" />
+          </div>
+          <div className="skeleton h-24 w-56 rounded-2xl" />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="card space-y-4 p-5">
+            <div className="flex items-center gap-3">
+              <div className="skeleton h-10 w-10 rounded-xl" />
+              <div className="skeleton h-4 w-28 rounded-full" />
+            </div>
+            <div className="skeleton h-8 w-32 rounded-lg" />
+            <div className="skeleton h-2 w-full rounded-full" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="card h-80 p-6 xl:col-span-2"><div className="skeleton h-full w-full rounded-xl" /></div>
+        <div className="card h-80 p-6"><div className="skeleton h-full w-full rounded-xl" /></div>
+      </div>
+    </div>
+  );
+}
+
+// Executive Command Hero: dark obsidian-navy & brushed gold architectural centerpiece
 function Hero({ user, d }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
@@ -41,38 +182,80 @@ function Hero({ user, d }) {
   ].filter(Boolean).slice(0, 4);
 
   return (
-    <section className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_24px_60px_-24px_rgba(6,21,43,.7)] sm:p-8"
-      style={{ background: 'linear-gradient(135deg,#0A2142 0%,#12315F 55%,#0A2142 100%)' }}>
-      <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: 'linear-gradient(90deg,#D9AF35,#F1D77A,#D9AF35)' }} />
-      <span className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full opacity-20 blur-3xl" style={{ background: '#D9AF35' }} />
-      <span className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full border border-white/10" />
-      <span className="pointer-events-none absolute -bottom-32 left-[38%] h-72 w-72 rounded-full border border-white/5" />
+    <section
+      className="relative overflow-hidden rounded-[24px] border border-[#D9AF35]/30 p-6 text-white shadow-[0_28px_70px_-24px_rgba(4,10,20,0.8)] sm:p-8"
+      style={{
+        background: `
+          radial-gradient(circle at 88% 12%, rgba(217,175,53,0.18) 0%, transparent 40%),
+          radial-gradient(circle at 12% 95%, rgba(29,62,115,0.45) 0%, transparent 45%),
+          linear-gradient(135deg, #060D1A 0%, #0C1D38 52%, #111927 100%)
+        `,
+      }}
+    >
+      <div
+        className="pointer-events-none absolute inset-0 opacity-45"
+        style={{
+          backgroundImage: 'linear-gradient(rgba(217,175,53,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(217,175,53,0.05) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
+        }}
+      />
+      <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#9E7412] via-[#F6E3A1] to-[#D9AF35]" />
+      <span className="pointer-events-none absolute -bottom-28 right-12 h-64 w-64 rounded-full border border-[#D9AF35]/10" />
+      <span className="pointer-events-none absolute -bottom-40 right-2 h-80 w-80 rounded-full border border-white/[0.05]" />
 
-      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-5">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full text-2xl font-semibold text-[#F1D77A] ring-2 ring-[#D9AF35] ring-offset-4 ring-offset-[#0E2A52]"
-          style={{ background: 'linear-gradient(180deg,#17407A,#0A2142)' }} aria-hidden="true">{initials}</div>
+      <div className="relative grid items-center gap-6 lg:grid-cols-12">
+        <div className="flex flex-wrap items-center gap-5 sm:gap-6 lg:col-span-8">
+          <div
+            className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-2xl font-bold text-[#F6E3A1] ring-2 ring-[#D9AF35]/85 ring-offset-4 ring-offset-[#091529] shadow-[0_14px_30px_-10px_rgba(217,175,53,0.5)]"
+            style={{ background: 'linear-gradient(155deg, #193A6E 0%, #071224 100%)' }}
+            aria-hidden="true"
+          >
+            {initials}
+          </div>
 
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-sm font-medium text-[#F1D77A]"><GreetIcon size={16} strokeWidth={2} /> {greet}</p>
-          <h1 className="font-display mt-1 truncate text-3xl font-semibold leading-tight sm:text-4xl">{user?.name}</h1>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#C9D4E6]">
-            <span className="rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#0A2142]" style={{ background: 'linear-gradient(180deg,#E2BD45,#C9971A)' }}>{user?.roleLabel}</span>
-            {user?.email && <span className="inline-flex items-center gap-1.5"><Mail size={14} /> {user.email}</span>}
-            {user?.phone && <span className="inline-flex items-center gap-1.5"><Phone size={14} /> {user.phone}</span>}
+          <div className="min-w-0 flex-1">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#D9AF35]/30 bg-[#D9AF35]/10 px-3 py-1 text-xs font-semibold text-[#F6E3A1]">
+              <GreetIcon size={14} strokeWidth={2.2} /> {greet}
+            </p>
+            <h1 className="font-display mt-2.5 truncate text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{user?.name}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#CBD6E8]">
+              <span
+                className="rounded-full px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#060D1A] shadow-sm"
+                style={{ background: 'linear-gradient(180deg, #F6E3A1 0%, #D4A426 100%)' }}
+              >
+                {user?.roleLabel}
+              </span>
+              {user?.email && <span className="inline-flex items-center gap-1.5 text-[#D8E2F0]"><Mail size={14} className="text-[#D9AF35]" /> {user.email}</span>}
+              {user?.phone && <span className="inline-flex items-center gap-1.5 text-[#D8E2F0]"><Phone size={14} className="text-[#D9AF35]" /> {user.phone}</span>}
+            </div>
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-left backdrop-blur-sm sm:text-right">
-          <p className="font-display text-3xl font-semibold tabular-nums">{now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#C9D4E6] sm:justify-end"><CalendarDays size={13} /> {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+        {/* Chronograph / Live Clock Panel */}
+        <div className="lg:col-span-4 lg:flex lg:justify-end">
+          <div className="w-full rounded-2xl border border-[#D9AF35]/25 bg-[#060D1A]/65 px-5 py-4 shadow-inner backdrop-blur-xl sm:w-auto sm:min-w-[240px] lg:text-right">
+            <p className="font-display text-3xl font-bold tracking-tight tabular-nums text-white sm:text-4xl">
+              {now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+            </p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#B8C6DC] lg:justify-end">
+              <CalendarDays size={13} className="text-[#D9AF35]" />
+              {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            </p>
+          </div>
         </div>
       </div>
 
       {chips.length > 0 && (
-        <div className="relative mt-6 flex flex-wrap gap-2.5 border-t border-white/10 pt-5">
+        <div className="relative mt-6 grid gap-2.5 border-t border-white/10 pt-5 sm:grid-cols-2 lg:flex lg:flex-wrap">
           {chips.map((c) => (
-            <span key={c.text} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-sm text-[#E6ECF7]">
-              <c.icon size={15} style={{ color: '#D9AF35' }} /> {c.text}
+            <span
+              key={c.text}
+              className="inline-flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-[#EDF2FA] backdrop-blur-sm transition duration-200 hover:border-[#D9AF35]/45 hover:bg-white/[0.09]"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#D9AF35]/15 text-[#F6E3A1]">
+                <c.icon size={13} />
+              </span>
+              {c.text}
             </span>
           ))}
         </div>
@@ -83,76 +266,119 @@ function Hero({ user, d }) {
 
 // accent colours per metric: gradient icon tile, bar colour, soft tint
 const TONES = {
-  navy: { grad: 'linear-gradient(145deg,#17407A,#0A2142)', icon: '#D9AF35', main: '#12315F', tint: 'rgba(18,49,95,.07)' },
-  gold: { grad: 'linear-gradient(145deg,#E2BD45,#C9971A)', icon: '#0A2142', main: '#A97C14', tint: 'rgba(217,175,53,.16)' },
-  green: { grad: 'linear-gradient(145deg,#2E9E6B,#1B6B4B)', icon: '#FFFFFF', main: '#1B6B4B', tint: 'rgba(46,158,107,.10)' },
-  red: { grad: 'linear-gradient(145deg,#E0645F,#B3382F)', icon: '#FFFFFF', main: '#A63C34', tint: 'rgba(224,100,95,.10)' },
-  amber: { grad: 'linear-gradient(145deg,#F2A93B,#C77A0B)', icon: '#FFFFFF', main: '#A8640A', tint: 'rgba(242,169,59,.14)' },
-  blue: { grad: 'linear-gradient(145deg,#3B82C4,#1E5A96)', icon: '#FFFFFF', main: '#1E5A96', tint: 'rgba(59,130,196,.10)' },
+  navy: { grad: 'linear-gradient(135deg,#193A6E,#0B1B36)', icon: '#F6E3A1', main: '#0B1B36', tint: 'rgba(11,27,54,0.08)', glow: 'rgba(11,27,54,0.06)' },
+  gold: { grad: 'linear-gradient(135deg,#F6E3A1,#C8971C)', icon: '#060D1A', main: '#A67B14', tint: 'rgba(217,175,53,0.16)', glow: 'rgba(217,175,53,0.1)' },
+  green: { grad: 'linear-gradient(135deg,#2E9E6B,#176143)', icon: '#FFFFFF', main: '#176143', tint: 'rgba(38,147,100,0.11)', glow: 'rgba(38,147,100,0.08)' },
+  red: { grad: 'linear-gradient(135deg,#E0645F,#A4372E)', icon: '#FFFFFF', main: '#A4372E', tint: 'rgba(212,83,72,0.11)', glow: 'rgba(212,83,72,0.08)' },
+  amber: { grad: 'linear-gradient(135deg,#F2A93B,#B8730B)', icon: '#FFFFFF', main: '#A8640A', tint: 'rgba(242,169,59,0.15)', glow: 'rgba(242,169,59,0.09)' },
+  blue: { grad: 'linear-gradient(135deg,#3B82C4,#1A4F85)', icon: '#FFFFFF', main: '#1A4F85', tint: 'rgba(59,130,196,0.11)', glow: 'rgba(59,130,196,0.08)' },
 };
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : null);
 
-// tiny 6-month trend line (real monthly data from the API)
+// Smooth cubic trend sparkline with gradient fill & endpoint beacon
 function Spark({ data = [], id, color }) {
   if (data.length < 2) return null;
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
   const span = max - min || 1;
-  const line = data.map((v, i) => `${((i / (data.length - 1)) * 100).toFixed(1)},${(29 - ((v - min) / span) * 25).toFixed(1)}`).join(' ');
+  const pts = data.map((v, i) => [((i / (data.length - 1)) * 100), (29 - ((v - min) / span) * 24)]);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const [lx, ly] = pts[pts.length - 1];
   return (
-    <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="h-8 w-full" aria-hidden="true">
+    <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="h-9 w-full overflow-visible" aria-hidden="true">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity=".35" /><stop offset="1" stopColor={color} stopOpacity="0" />
+          <stop offset="0" stopColor={color} stopOpacity=".32" />
+          <stop offset="1" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
       <polygon points={`0,32 ${line} 100,32`} fill={`url(#${id})`} />
-      <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={line} fill="none" stroke={color} strokeWidth="2.2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={lx} cy={ly} r="3" fill={color} />
     </svg>
   );
 }
 
-// Modern compact stat card: soft tinted icon, big number, thin progress / trend, lifts on hover, opens its module
-function Tile({ icon: Icon, label, value, sub, href, alert, spark, sparkId, tone = 'navy', featured, progress, progressLabel }) {
+// High-craft KPI Tile with animated counter, optional radial gauge / sparkline, and staggered entrance
+function Tile({ icon: Icon, label, value, sub, href, alert, spark, sparkId, tone = 'navy', featured, progress, progressLabel, index = 0 }) {
   const t = TONES[tone] || TONES.navy;
   const dark = !!featured;
   const note = progress != null ? progressLabel : sub;
+
   const body = (
     <>
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]"
-          style={dark ? { background: 'rgba(217,175,53,.18)', color: '#F1D77A' } : { background: t.tint, color: t.main }}>
-          <Icon size={18} strokeWidth={2} />
+      <span
+        className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full blur-2xl transition-opacity duration-300 group-hover:opacity-100"
+        style={{ background: dark ? 'rgba(217,175,53,0.22)' : t.glow, opacity: dark ? 0.9 : 0.6 }}
+      />
+      <div className="relative flex items-center gap-3">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-105"
+          style={dark
+            ? { background: 'linear-gradient(135deg, #F6E3A1, #C8971C)', color: '#060D1A' }
+            : { background: t.tint, color: t.main }}
+        >
+          <Icon size={18} strokeWidth={2.1} />
         </span>
-        <p className={`min-w-0 flex-1 truncate text-[13px] font-medium ${dark ? 'text-[#C9D4E6]' : 'text-slate-500'}`}>{label}</p>
-        {alert
-          ? <span className="rounded-full bg-[#C0392B] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Attention</span>
-          : href ? <ArrowUpRight size={16} className={`opacity-0 transition duration-200 group-hover:opacity-100 ${dark ? 'text-[#F1D77A]' : 'text-[#C9971A]'}`} /> : null}
+        <p className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${dark ? 'text-[#CBD6E8]' : 'text-[#52627A]'}`}>{label}</p>
+        {alert ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#B83227] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Attention
+          </span>
+        ) : href ? (
+          <span className={`flex h-7 w-7 items-center justify-center rounded-lg transition-all duration-200 ${dark ? 'bg-white/5 text-[#F6E3A1] group-hover:bg-[#D9AF35] group-hover:text-[#060D1A]' : 'bg-[#F3F6FB] text-[#5C6B82] group-hover:bg-[#0B1B36] group-hover:text-[#F6E3A1]'}`}>
+            <ArrowUpRight size={15} />
+          </span>
+        ) : null}
       </div>
 
-      <div className="mt-3 flex items-end justify-between gap-3">
-        <p className={`font-display text-[28px] font-semibold leading-none tabular-nums ${dark ? 'text-[#F1D77A]' : 'text-[#0A2142]'}`}>{value}</p>
+      <div className="relative mt-4 flex items-center justify-between gap-3">
+        <p className={`font-display text-[30px] font-extrabold leading-none tracking-tight tabular-nums ${dark ? 'text-[#F6E3A1]' : 'text-[#0B1B36]'}`}>
+          <AnimatedValue value={value} />
+        </p>
         {spark && <div className="w-24 shrink-0"><Spark data={spark} id={sparkId} color={t.main} /></div>}
+        {!spark && progress != null && (
+          <RadialRing value={progress} dark={dark} color={dark ? '#F6E3A1' : t.main} size={42} />
+        )}
       </div>
 
-      <div className="mt-auto pt-3">
+      <div className="relative mt-auto pt-4">
         {progress != null && (
-          <div className="mb-2 h-1.5 overflow-hidden rounded-full" style={{ background: dark ? 'rgba(255,255,255,.15)' : 'rgba(10,33,66,.08)' }}>
-            <div className="h-full rounded-full transition-all duration-700" style={{ width: `${progress}%`, background: dark ? 'linear-gradient(90deg,#E2BD45,#F1D77A)' : t.grad }} />
+          <div className="mb-2.5 h-1.5 overflow-hidden rounded-full" style={{ background: dark ? 'rgba(255,255,255,0.14)' : 'rgba(11,27,54,0.08)' }}>
+            <div
+              className="animate-bar h-full rounded-full"
+              style={{ width: `${progress}%`, background: dark ? 'linear-gradient(90deg, #D9AF35, #F6E3A1)' : t.grad }}
+            />
           </div>
         )}
         {note && (
-          <p className={`flex items-center gap-1.5 text-xs ${dark ? 'text-[#C9D4E6]' : 'text-slate-500'}`}>
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dark ? '#D9AF35' : t.main }} />{note}
+          <p className={`flex items-center gap-2 text-xs font-medium ${dark ? 'text-[#B8C6DC]' : 'text-[#5C6B82]'}`}>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dark ? '#D9AF35' : t.main }} />
+            <span className="truncate">{note}</span>
           </p>
         )}
       </div>
     </>
   );
-  const cls = `group relative flex h-full flex-col rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5 ${dark ? 'hover:border-[#D9AF35]' : 'hover:border-[#D9AF35]/60 hover:shadow-[0_16px_32px_-16px_rgba(10,33,66,.35)]'}`;
+
+  const cls = `animate-card group relative flex h-full flex-col overflow-hidden rounded-[20px] border p-5 transition-all duration-200 hover:-translate-y-1 ${
+    dark
+      ? 'border-[#D9AF35]/45 hover:border-[#F6E3A1]'
+      : 'border-[#0B1B36]/10 hover:border-[#D9AF35]/70 hover:shadow-[0_20px_40px_-20px_rgba(6,13,26,0.3)]'
+  }`;
+
   const style = dark
-    ? { background: 'linear-gradient(145deg,#12315F 0%,#0A2142 60%,#06152B 100%)', borderColor: 'rgba(217,175,53,.35)', boxShadow: '0 18px 36px -20px rgba(6,21,43,.8)' }
-    : { background: '#FFFFFF', borderColor: '#E8ECF3', boxShadow: '0 1px 2px rgba(10,33,66,.04)' };
+    ? {
+        animationDelay: `${index * 40}ms`,
+        background: 'linear-gradient(145deg, #132B52 0%, #0B1B36 52%, #060D1A 100%)',
+        boxShadow: '0 22px 46px -20px rgba(4,10,20,0.85)',
+      }
+    : {
+        animationDelay: `${index * 40}ms`,
+        background: 'linear-gradient(180deg, #FFFFFF 0%, #FAFBFD 100%)',
+        boxShadow: '0 1px 2px rgba(6,13,26,0.04), 0 12px 28px -18px rgba(6,13,26,0.14)',
+      };
+
   return href ? <Link href={href} className={cls} style={style}>{body}</Link> : <div className={cls} style={style}>{body}</div>;
 }
 
@@ -160,11 +386,12 @@ export default function Dashboard() {
   const { user } = useAuth();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
+  const [chartMode, setChartMode] = useState('bar'); // 'bar' | 'area' (UI-only view toggle)
 
   useEffect(() => { api.get('/dashboard').then((r) => setD(r.data)).catch((e) => setError(errMsg(e))); }, []);
 
-  if (error) return <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>;
-  if (!d) return <p className="text-slate-500">Loading dashboard…</p>;
+  if (error) return <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">{error}</p>;
+  if (!d) return <DashboardSkeleton />;
 
   const sections = [
     { title: 'Projects', tiles: !d.projects ? [] : [
@@ -196,44 +423,112 @@ export default function Dashboard() {
   const tiles = [...by('Projects'), ...emp, ...by('Finance'), ...restPeople, ...by('Operations')];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <Hero user={user} d={d} />
 
       {/* Every tile below only exists in the API response if this role is allowed to see it */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {tiles.map((tile) => <Tile key={tile.label} {...tile} />)}
+        {tiles.map((tile, idx) => <Tile key={tile.label} {...tile} index={idx} />)}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
         {d.monthly && (
-          <section className="card p-6 xl:col-span-2">
-            <h2 className="mb-5 text-xl text-navy">Income and expenses, last 6 months</h2>
+          <section className="card overflow-hidden border-t-[3px] border-t-[#D9AF35] p-6 xl:col-span-2">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF1F7] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0B1B36] text-[#F6E3A1] shadow-sm">
+                  <BarChart3 size={18} />
+                </span>
+                <h2 className="text-xl text-[#0B1B36]">Income and expenses, last 6 months</h2>
+              </div>
+
+              <div className="inline-flex rounded-xl border border-[#DDE3EE] bg-[#F4F6FA] p-1">
+                <button
+                  type="button"
+                  onClick={() => setChartMode('bar')}
+                  aria-label="Bar chart view"
+                  aria-pressed={chartMode === 'bar'}
+                  className={`rounded-lg p-1.5 transition ${chartMode === 'bar' ? 'bg-[#0B1B36] text-[#F6E3A1] shadow-sm' : 'text-slate-500 hover:text-[#0B1B36]'}`}
+                >
+                  <BarChart3 size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMode('area')}
+                  aria-label="Area chart view"
+                  aria-pressed={chartMode === 'area'}
+                  className={`rounded-lg p-1.5 transition ${chartMode === 'area' ? 'bg-[#0B1B36] text-[#F6E3A1] shadow-sm' : 'text-slate-500 hover:text-[#0B1B36]'}`}
+                >
+                  <TrendingUp size={16} />
+                </button>
+              </div>
+            </div>
+
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={d.monthly} barGap={4}>
-                  <CartesianGrid stroke="#E8ECF3" vertical={false} />
-                  <XAxis dataKey="month" tickLine={false} axisLine={{ stroke: '#E3E7EE' }} tick={{ fill: '#64748B', fontSize: 12 }} />
-                  <YAxis tickFormatter={(v) => (v >= 1e5 ? `${v / 1e5}L` : v)} tickLine={false} axisLine={false} tick={{ fill: '#64748B', fontSize: 12 }} />
-                  <Tooltip formatter={(v) => moneyShort(v)} cursor={{ fill: 'rgba(18,49,95,.06)' }} contentStyle={{ borderRadius: 10, border: '1px solid #E3E7EE', boxShadow: '0 10px 30px -10px rgba(10,33,66,.25)' }} />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: 13 }} />
-                  <Bar dataKey="income" name="Income" fill="#D9AF35" radius={[4, 4, 0, 0]} maxBarSize={26} />
-                  <Bar dataKey="expense" name="Expenses" fill="#0A2142" radius={[4, 4, 0, 0]} maxBarSize={26} />
-                </BarChart>
+                {chartMode === 'bar' ? (
+                  <BarChart data={d.monthly} barGap={6}>
+                    <defs>
+                      <linearGradient id="barIncome" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#F6E3A1" />
+                        <stop offset="100%" stopColor="#C8971C" />
+                      </linearGradient>
+                      <linearGradient id="barExpense" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#1D3E73" />
+                        <stop offset="100%" stopColor="#0B1B36" />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="#E7ECF4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="month" tickLine={false} axisLine={{ stroke: '#DDE3EE' }} tick={{ fill: '#5C6B82', fontSize: 12, fontWeight: 500 }} />
+                    <YAxis tickFormatter={(v) => (v >= 1e5 ? `${v / 1e5}L` : v)} tickLine={false} axisLine={false} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                    <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(217,175,53,0.08)' }} />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: 13, paddingTop: 12 }} />
+                    <Bar dataKey="income" name="Income" fill="url(#barIncome)" radius={[7, 7, 0, 0]} maxBarSize={28} animationDuration={750} />
+                    <Bar dataKey="expense" name="Expenses" fill="url(#barExpense)" radius={[7, 7, 0, 0]} maxBarSize={28} animationDuration={750} />
+                  </BarChart>
+                ) : (
+                  <AreaChart data={d.monthly}>
+                    <defs>
+                      <linearGradient id="areaIncome" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#D9AF35" stopOpacity={0.38} />
+                        <stop offset="100%" stopColor="#D9AF35" stopOpacity={0.02} />
+                      </linearGradient>
+                      <linearGradient id="areaExpense" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#1D3E73" stopOpacity={0.3} />
+                        <stop offset="100%" stopColor="#0B1B36" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="#E7ECF4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="month" tickLine={false} axisLine={{ stroke: '#DDE3EE' }} tick={{ fill: '#5C6B82', fontSize: 12, fontWeight: 500 }} />
+                    <YAxis tickFormatter={(v) => (v >= 1e5 ? `${v / 1e5}L` : v)} tickLine={false} axisLine={false} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: 13, paddingTop: 12 }} />
+                    <Area type="monotone" dataKey="income" name="Income" stroke="#C8971C" strokeWidth={2.5} fill="url(#areaIncome)" animationDuration={750} />
+                    <Area type="monotone" dataKey="expense" name="Expenses" stroke="#0B1B36" strokeWidth={2.5} fill="url(#areaExpense)" animationDuration={750} />
+                  </AreaChart>
+                )}
               </ResponsiveContainer>
             </div>
           </section>
         )}
 
         {d.projectProgress && (
-          <section className={`card p-6 ${d.monthly ? '' : 'xl:col-span-2'}`}>
-            <h2 className="mb-5 text-xl text-navy">Project progress</h2>
-            {d.projectProgress.length === 0 && <p className="text-sm text-slate-500">No active projects.</p>}
-            <ul className="space-y-5">
+          <section className={`card overflow-hidden border-t-[3px] border-t-[#0B1B36] p-6 ${d.monthly ? '' : 'xl:col-span-2'}`}>
+            <div className="mb-5 flex items-center justify-between border-b border-[#EDF1F7] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FDF7E3] text-[#9E7412] ring-1 ring-[#D9AF35]/35">
+                  <HardHat size={18} />
+                </span>
+                <h2 className="text-xl text-[#0B1B36]">Project progress</h2>
+              </div>
+            </div>
+            {d.projectProgress.length === 0 && <p className="py-10 text-center text-sm text-slate-500">No active projects.</p>}
+            <ul className="space-y-3">
               {d.projectProgress.map((p) => (
-                <li key={p._id}>
-                  <div className="mb-2 flex items-baseline justify-between gap-3">
-                    <span className="truncate text-sm font-semibold text-navy">{p.name}</span>
-                    <span className="font-display text-lg font-semibold text-navy tabular-nums">{p.progress}%</span>
+                <li key={p._id} className="rounded-2xl border border-[#E7ECF4] bg-[#FAFBFD] p-3.5 transition duration-200 hover:border-[#D9AF35]/60 hover:bg-white hover:shadow-sm">
+                  <div className="mb-2.5 flex items-center justify-between gap-3">
+                    <span className="truncate text-sm font-bold text-[#0B1B36]">{p.name}</span>
+                    <span className="rounded-full bg-[#0B1B36] px-2.5 py-0.5 font-display text-xs font-bold text-[#F6E3A1] tabular-nums">{p.progress}%</span>
                   </div>
                   <Floors value={p.progress} />
                 </li>
@@ -243,18 +538,35 @@ export default function Dashboard() {
         )}
 
         {d.inventory?.lowStock?.length > 0 && (
-          <section className="card p-6 xl:col-span-3">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl text-navy">Low-stock alerts</h2>
-              <Link href="/materials" className="text-sm font-semibold text-[#12315F] hover:text-[#0A2142]">View materials</Link>
+          <section className="card border-t-[3px] border-t-[#B83227] p-6 xl:col-span-3">
+            <div className="mb-4 flex items-center justify-between border-b border-[#EDF1F7] pb-3.5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FDF0EE] text-[#A4372E] ring-1 ring-[#A4372E]/20">
+                  <AlertTriangle size={18} />
+                </span>
+                <h2 className="text-xl text-[#0B1B36]">Low-stock alerts</h2>
+              </div>
+              <Link href="/materials" className="btn-outline px-3.5 py-1.5 text-xs">
+                View materials <ArrowUpRight size={14} />
+              </Link>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {d.inventory.lowStock.map((m) => (
-                <div key={m._id} className="flex items-center justify-between rounded-xl border border-[#F0D9D5] bg-[#FDF6F5] px-4 py-3">
-                  <span className="text-sm font-medium text-navy">{m.name}</span>
-                  <span className="text-sm font-semibold text-[#A63C34] tabular-nums">{m.stock} / {m.minStock} {m.unit}</span>
-                </div>
-              ))}
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              {d.inventory.lowStock.map((m) => {
+                const ratio = m.minStock > 0 ? Math.min(100, Math.round((m.stock / m.minStock) * 100)) : 0;
+                return (
+                  <div key={m._id} className="rounded-2xl border border-[#F2D5D1] bg-gradient-to-br from-[#FFF9F8] to-[#FDF2F0] p-4 shadow-sm transition hover:border-[#E09B93]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-bold text-[#0B1B36]">{m.name}</span>
+                      <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#A4372E] ring-1 ring-[#F0C7C2] tabular-nums">
+                        {m.stock} / {m.minStock} {m.unit}
+                      </span>
+                    </div>
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#F5DDD9]">
+                      <div className="h-full rounded-full bg-gradient-to-r from-[#D45348] to-[#A4372E]" style={{ width: `${ratio}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}

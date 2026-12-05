@@ -73,34 +73,43 @@ export default function Topbar({ onMenu }) {
   const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
-    <header className="sticky top-0 z-20 flex h-[72px] items-center gap-3 border-b border-[#E3E7EE] bg-white/85 px-4 backdrop-blur-md sm:px-8">
-      <button className="rounded-lg p-2 text-navy hover:bg-slate-100 lg:hidden" onClick={onMenu} aria-label="Open menu"><Menu size={22} /></button>
+    <header className="sticky top-0 z-20 flex h-[76px] items-center gap-3 border-b border-[#0B1B36]/10 bg-white/80 px-4 shadow-[0_6px_28px_-18px_rgba(6,13,26,0.22)] backdrop-blur-xl sm:px-8">
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#D9AF35]/50 to-transparent" />
+      <button className="rounded-xl border border-[#CFD7E5] bg-white p-2.5 text-[#0B1B36] shadow-sm transition hover:border-[#D9AF35] hover:bg-[#FDF7E3]/50 lg:hidden" onClick={onMenu} aria-label="Open menu"><Menu size={19} /></button>
       {/* <p className="hidden text-sm text-slate-500 md:block">{today}</p> */}
 
       <div className="ml-auto flex items-center gap-3">
         <div className="relative" ref={panelRef}>
           <button onClick={() => { setOpen((v) => !v); loadNotifications(); }}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#D9AF35] bg-white text-navy transition hover:border-[#12315F] hover:text-[#12315F]"
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#CFD7E5] bg-white text-[#0B1B36] shadow-sm transition duration-200 hover:-translate-y-px hover:border-[#D9AF35] hover:bg-[#FDF7E3]/50 hover:shadow-[0_6px_18px_-6px_rgba(217,175,53,0.45)]"
             aria-label="Notifications" aria-expanded={open}>
-            <Bell size={18} strokeWidth={1.75} />
-            {unread > 0 && <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D9AF35] px-1 text-[10px] font-bold text-navy ring-2 ring-white">{unread > 99 ? '99+' : unread}</span>}
+            <Bell size={18} strokeWidth={1.85} />
+            {unread > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-b from-[#F6E3A1] to-[#D9AF35] px-1 text-[10px] font-bold text-[#060D1A] shadow-sm ring-2 ring-white">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
           </button>
           {open && (
-            <div className="absolute right-0 top-14 z-50 w-[min(92vw,400px)] overflow-hidden rounded-2xl border border-[#E3E7EE] bg-white shadow-[0_24px_60px_-20px_rgba(10,33,66,.35)]">
-              <div className="flex items-center justify-between border-b border-[#E3E7EE] px-5 py-4">
-                <div><p className="font-display text-lg font-semibold text-navy">Notifications</p><p className="text-xs text-slate-500">{unread} unread</p></div>
-                <button onClick={markAllRead} disabled={!unread || loading} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#12315F] hover:text-[#0A2142] disabled:opacity-40"><CheckCheck size={14} /> Mark all read</button>
+            <div className="animate-modal absolute right-0 top-14 z-50 w-[min(92vw,420px)] overflow-hidden rounded-2xl border border-[#0B1B36]/15 bg-white shadow-[0_30px_80px_-20px_rgba(4,10,20,0.45)]">
+              <div className="relative flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-[#060D1A] via-[#0B1B36] to-[#132B52] px-5 py-4 text-white">
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#9E7412] via-[#F6E3A1] to-[#9E7412]" />
+                <div>
+                  <p className="font-display text-lg font-bold text-white">Notifications</p>
+                  <p className="text-xs font-medium text-[#B8C6DC]">{unread} unread</p>
+                </div>
+                <button onClick={markAllRead} disabled={!unread || loading} className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9AF35]/35 bg-[#D9AF35]/15 px-3 py-1.5 text-xs font-semibold text-[#F6E3A1] transition hover:bg-[#D9AF35]/25 disabled:opacity-40"><CheckCheck size={14} /> Mark all read</button>
               </div>
-              <div className="max-h-[420px] overflow-y-auto">
-                {items.length === 0 && <p className="px-5 py-10 text-center text-sm text-slate-500">You're all caught up.</p>}
+              <div className="max-h-[420px] divide-y divide-[#EEF2F7] overflow-y-auto">
+                {items.length === 0 && <p className="px-5 py-12 text-center text-sm text-slate-500">You're all caught up.</p>}
                 {items.map((item) => (
-                  <button key={item._id} onClick={() => markRead(item)} className={`block w-full border-b border-slate-100 px-5 py-3.5 text-left transition hover:bg-slate-50 ${!item.readAt ? 'bg-[#FBF3D9]/60' : ''}`}>
+                  <button key={item._id} onClick={() => markRead(item)} className={`block w-full px-5 py-3.5 text-left transition hover:bg-[#F5F7FB] ${!item.readAt ? 'border-l-[3px] border-l-[#D9AF35] bg-[#FDF7E3]/55' : ''}`}>
                     <div className="flex items-start gap-3">
-                      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? 'bg-slate-300' : 'bg-[#3B6FB6]'}`} />
+                      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? 'bg-slate-300' : 'bg-[#D9AF35] ring-4 ring-[#D9AF35]/20'}`} />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-navy">{item.title}</span>
+                        <span className="block text-sm font-semibold text-[#0B1B36]">{item.title}</span>
                         <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">{item.message}</span>
-                        <span className="mt-1 block text-[11px] text-slate-400">{new Date(item.createdAt).toLocaleString()}</span>
+                        <span className="mt-1.5 block text-[11px] font-medium text-slate-400">{new Date(item.createdAt).toLocaleString()}</span>
                       </span>
                     </div>
                   </button>
@@ -110,16 +119,16 @@ export default function Topbar({ onMenu }) {
           )}
         </div>
 
-        <span className="hidden h-8 w-px bg-[#E3E7EE] sm:block" />
+        <span className="hidden h-7 w-px bg-[#DDE3EE] sm:block" />
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 rounded-2xl border border-[#DDE3EE] bg-[#F7F9FC] py-1.5 pl-1.5 pr-1.5 shadow-sm sm:pl-4">
           <div className="hidden text-right sm:block">
-            <p className="text-sm font-semibold leading-tight text-navy">{user?.name}</p>
-            <p className="text-xs text-slate-500">{user?.roleLabel}</p>
+            <p className="text-[13px] font-bold leading-tight text-[#0B1B36]">{user?.name}</p>
+            <p className="mt-0.5 inline-block rounded-full bg-[#FDF7E3] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9E7412] ring-1 ring-[#D9AF35]/30">{user?.roleLabel}</p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#12315F] to-[#06152B] text-sm font-semibold text-white ring-2 ring-[#12315F]/20">{initials}</div>
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#14305B] to-[#060D1A] text-xs font-bold text-[#F6E3A1] ring-1 ring-[#D9AF35]/50 shadow-sm">{initials}</div>
         </div>
-        <button onClick={logout} className="btn-outline px-3 py-2" title="Logout"><LogOut size={16} /><span className="hidden sm:inline">Logout</span></button>
+        <button onClick={logout} className="btn-outline px-3 py-2 text-xs sm:text-sm" title="Logout"><LogOut size={16} /><span className="hidden sm:inline">Logout</span></button>
       </div>
     </header>
   );

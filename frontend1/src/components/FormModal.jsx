@@ -102,20 +102,21 @@ export default function FormModal({ cfg, record, onClose, onSaved }) {
           </select>
         );
       case 'checkbox':
-        return <input id={f.name} type="checkbox" className="h-5 w-5 accent-[#12315F]" checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />;
+        return <input id={f.name} type="checkbox" className="h-5 w-5 rounded accent-[#0A2142]" checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />;
       case 'file':
-        return <input id={f.name} type="file" className="input file:mr-3 file:rounded file:border-0 file:bg-navy file:px-3 file:py-1 file:text-white" required={req} onChange={(e) => set(f.name, e.target.files[0] || null)} />;
+        return <input id={f.name} type="file" className="input file:mr-3 file:rounded-lg file:border-0 file:bg-[#0A2142] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-[#F3DC8D] hover:file:bg-[#12315F]" required={req} onChange={(e) => set(f.name, e.target.files[0] || null)} />;
       case 'number': return <input {...common} type="number" step="any" min="0" required={req} />;
       default: return <input {...common} type={f.type || 'text'} required={req} autoComplete={f.type === 'password' ? 'new-password' : undefined} />;
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#06152B]/60 p-4 backdrop-blur-sm sm:py-12">
-      <form onSubmit={submit} className="card w-full max-w-2xl border-t-[3px] border-t-[#12315F] shadow-[0_30px_80px_-20px_rgba(6,21,43,.55)]">
-        <div className="flex items-center justify-between border-b border-[#E3E7EE] px-6 py-5">
-          <h2 className="text-2xl font-semibold text-navy">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h2>
-          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-navy" aria-label="Close"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#040A14]/70 p-4 backdrop-blur-md sm:py-12">
+      <form onSubmit={submit} className="card animate-modal w-full max-w-2xl overflow-hidden border-[#D9AF35]/30 shadow-[0_36px_95px_-20px_rgba(4,10,20,0.75)]">
+        <div className="relative flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-[#060D1A] via-[#0B1B36] to-[#132B52] px-6 py-5 text-white">
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-gradient-to-r from-[#9E7412] via-[#F6E3A1] to-[#D9AF35]" />
+          <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h2>
+          <button type="button" onClick={onClose} className="rounded-xl border border-white/15 bg-white/10 p-1.5 text-[#F6E3A1] transition hover:bg-white/20" aria-label="Close"><X size={18} /></button>
         </div>
         <div className="grid grid-cols-1 gap-5 px-6 py-6 sm:grid-cols-2">
           {fields.map((f) => (
@@ -125,8 +126,8 @@ export default function FormModal({ cfg, record, onClose, onSaved }) {
             </div>
           ))}
         </div>
-        {error && <p role="alert" className="mx-6 mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end gap-3 rounded-b-[14px] border-t border-[#E3E7EE] bg-[#F8F9FC] px-6 py-4">
+        {error && <p role="alert" className="mx-6 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">{error}</p>}
+        <div className="flex justify-end gap-3 border-t border-[#DDE3EE] bg-[#F7F9FC] px-6 py-4">
           <button type="button" onClick={onClose} className="btn-outline">Cancel</button>
           <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save'}</button>
         </div>
