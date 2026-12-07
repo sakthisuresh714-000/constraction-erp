@@ -1,9 +1,9 @@
 import clsx from 'clsx';
 import { pretty } from '@/lib/format';
 
-const GREEN = ['completed', 'paid', 'approved', 'received', 'active', 'present', 'available', 'resolved', 'closed', 'selected', 'IN', 'income', 'low', 'done'];
-const RED = ['rejected', 'cancelled', 'absent', 'delayed', 'retired', 'high', 'inactive', 'OUT', 'expense', 'defect', 'maintenance'];
-const NAVY = ['inspection', 'staff', 'labour', 'checklist', 'owned', 'rented', 'client', 'vendor', 'on_leave', 'leave', 'equipment'];
+const GREEN = ['completed', 'paid', 'approved', 'received', 'active', 'present', 'available', 'resolved', 'closed', 'selected', 'IN', 'income', 'low', 'done', 'verified', 'passed'];
+const RED = ['rejected', 'cancelled', 'absent', 'delayed', 'retired', 'high', 'inactive', 'OUT', 'expense', 'defect', 'maintenance', 'critical', 'overdue', 'failed'];
+const NAVY = ['inspection', 'staff', 'labour', 'checklist', 'owned', 'rented', 'client', 'vendor', 'on_leave', 'leave', 'equipment', 'cash', 'upi', 'neft', 'rtgs', 'cheque', 'bank_transfer', 'submitted', 'revised'];
 
 export default function Badge({ value }) {
   const tone = GREEN.includes(value) ? ['bg-[#E8F6EF] text-[#145A3D] ring-1 ring-inset ring-[#176143]/20', 'bg-[#229463] shadow-[0_0_6px_rgba(34,148,99,0.6)]']

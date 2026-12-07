@@ -1,10 +1,16 @@
 
 import axios from 'axios';
 
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== 'undefined' && window.location.hostname === 'localhost'
+    ? 'http://localhost:5000/api'
+    : 'https://constraction-erp-uc4e.onrender.com/api');
+
+export const SOCKET_URL = API_URL.replace(/\/api\/?$/, '');
+
 const api = axios.create({
-  baseURL:
-    process.env.NEXT_PUBLIC_API_URL ||
-    'https://constraction-erp-uc4e.onrender.com/api',
+  baseURL: API_URL,
 });
 
 api.interceptors.request.use((config) => {

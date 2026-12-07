@@ -4,22 +4,7 @@ import { X } from 'lucide-react';
 import api, { errMsg } from '@/lib/api';
 import { pretty } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
-
-const today = () => new Date().toISOString().slice(0, 10);
-
-const initial = (fields, record, defaults) => {
-  const v = {};
-  fields.forEach((f) => {
-    const raw = record ? record[f.name] : undefined;
-    if (f.type === 'ref') v[f.name] = raw?._id || raw || '';
-    else if (f.type === 'multiref') v[f.name] = Array.isArray(raw) ? raw.map((x) => x?._id || x) : [];
-    else if (f.type === 'date') v[f.name] = raw ? String(raw).slice(0, 10) : !record && f.today ? today() : '';
-    else if (f.type === 'checkbox') v[f.name] = raw ?? f.default ?? false;
-    else if (f.type === 'file') v[f.name] = null;
-    else v[f.name] = raw ?? f.default ?? '';
-  });
-  return { ...v, ...(record ? {} : defaults || {}) };
-};
+import { buildPayload, initialValues, loadRefOptions } from '@/lib/formHelpers';
 
 export default function FormModal({ cfg, record, onClose, onSaved }) {
   const { can } = useAuth();
@@ -29,19 +14,21 @@ export default function FormModal({ cfg, record, onClose, onSaved }) {
   const fields = cfg.fields.filter((f) =>
     !(isEdit && f.hideOnEdit) && !(!isEdit && f.hideOnCreate) && !(f.ref?.perm && !can(f.ref.perm, 'r')));
 
-  const [values, setValues] = useState(() => initial(fields, record, cfg.defaults));
+  const [values, setValues] = useState(() => initialValues(fields, record, cfg.defaults));
   const [options, setOptions] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fields.filter((f) => ['ref', 'multiref'].includes(f.type)).forEach((f) => {
-      api.get(`/${f.ref.endpoint}`, { params: { ...(f.ref.query || {}), limit: 500 } })
-        .then((r) => setOptions((o) => ({ ...o, [f.name]: r.data.data })))
-        .catch(() => setOptions((o) => ({ ...o, [f.name]: [] })));
-    });
+    loadRefOptions(fields, setOptions);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const set = (name, val) => setValues((v) => ({ ...v, [name]: val }));
 
@@ -50,23 +37,7 @@ export default function FormModal({ cfg, record, onClose, onSaved }) {
     setError('');
     setSaving(true);
     try {
-      const hasFile = fields.some((f) => f.type === 'file');
-      let payload;
-      if (hasFile) {
-        payload = new FormData();
-        Object.entries({ ...(cfg.defaults || {}), ...values }).forEach(([k, v]) => {
-          if (v === '' || v === null || v === undefined) return;
-          payload.append(k, v);
-        });
-      } else {
-        payload = { ...(cfg.defaults || {}) };
-        fields.forEach((f) => {
-          let v = values[f.name];
-          if (f.type === 'number') v = v === '' ? (isEdit ? null : undefined) : Number(v);
-          else if (v === '') v = isEdit ? null : undefined;
-          if (v !== undefined) payload[f.name] = v;
-        });
-      }
+      const payload = buildPayload(fields, values, cfg.defaults, isEdit);
       const res = isEdit ? await api.put(`/${cfg.endpoint}/${record._id}`, payload) : await api.post(`/${cfg.endpoint}`, payload);
       onSaved(res.data.message || `${cfg.singular} ${isEdit ? 'updated' : 'created'}`);
     } catch (err) {
@@ -111,11 +82,17 @@ export default function FormModal({ cfg, record, onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#040A14]/70 p-4 backdrop-blur-md sm:py-12">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#040A14]/70 p-4 backdrop-blur-md sm:py-12"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="form-modal-title"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
       <form onSubmit={submit} className="card animate-modal w-full max-w-2xl overflow-hidden border-[#D9AF35]/30 shadow-[0_36px_95px_-20px_rgba(4,10,20,0.75)]">
         <div className="relative flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-[#060D1A] via-[#0B1B36] to-[#132B52] px-6 py-5 text-white">
           <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-gradient-to-r from-[#9E7412] via-[#F6E3A1] to-[#D9AF35]" />
-          <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h2>
+          <h2 id="form-modal-title" className="text-xl font-bold tracking-tight text-white sm:text-2xl">{isEdit ? 'Edit' : 'Add'} {cfg.singular.toLowerCase()}</h2>
           <button type="button" onClick={onClose} className="rounded-xl border border-white/15 bg-white/10 p-1.5 text-[#F6E3A1] transition hover:bg-white/20" aria-label="Close"><X size={18} /></button>
         </div>
         <div className="grid grid-cols-1 gap-5 px-6 py-6 sm:grid-cols-2">

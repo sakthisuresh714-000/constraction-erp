@@ -9,5 +9,13 @@ module.exports = mongoose.model('Equipment', new Schema({
   project: { type: Schema.Types.ObjectId, ref: 'Project' },
   lastMaintenance: Date,
   nextMaintenance: Date,
+  maintenanceLogs: [{
+    date: { type: Date, default: Date.now },
+    type: { type: String, default: 'Scheduled Service' },
+    cost: { type: Number, default: 0, min: 0 },
+    remarks: String,
+    nextMaintenance: Date,
+    loggedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  }],
   createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true }));

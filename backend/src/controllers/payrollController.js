@@ -8,6 +8,7 @@ const nextCode = require('../utils/nextCode');
 const scopes = require('../utils/scopes');
 const { notifyUsers } = require('../utils/notifications');
 const { writeAudit } = require('../utils/audit');
+const { assertValidId, safeString } = require('../utils/sanitize');
 
 const populate = [
   { path: 'employee', select: 'name code type dailyWage monthlySalary' },
@@ -18,8 +19,16 @@ exports.list = asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
   const q = {};
-  if (req.query.employee) q.employee = req.query.employee;
-  if (req.query.status) q.status = req.query.status;
+  const employeeId = safeString(req.query.employee);
+  const status = safeString(req.query.status);
+  if (employeeId) {
+    assertValidId(employeeId, 'employee ID');
+    q.employee = employeeId;
+  }
+  if (status) {
+    if (!['pending', 'paid'].includes(status)) throw httpError(400, 'Invalid payroll status filter');
+    q.status = status;
+  }
   if (req.query.month) q.month = Number(req.query.month);
   if (req.query.year) q.year = Number(req.query.year);
   const projectScope = await scopes.projectRecords(req);
@@ -32,6 +41,7 @@ exports.list = asyncHandler(async (req, res) => {
 });
 
 exports.getOne = asyncHandler(async (req, res) => {
+  assertValidId(req.params.id, 'payroll ID');
   const q = { _id: req.params.id };
   const projectScope = await scopes.projectRecords(req);
   if (projectScope.project) q.project = projectScope.project;
@@ -41,6 +51,7 @@ exports.getOne = asyncHandler(async (req, res) => {
 });
 
 exports.create = asyncHandler(async (req, res) => {
+  assertValidId(req.body.employee, 'employee ID');
   const employee = await Employee.findById(req.body.employee);
   if (!employee) throw httpError(400, 'Select a valid employee');
   if (employee.status !== 'active') throw httpError(400, 'Payroll can only be generated for active employees');
@@ -55,7 +66,12 @@ exports.create = asyncHandler(async (req, res) => {
   }
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 1);
-  const attendance = await Attendance.find({ employee: employee._id, date: { $gte: start, $lt: end } });
+  // Only HR-approved attendance counts toward payable days and overtime
+  const attendance = await Attendance.find({
+    employee: employee._id,
+    date: { $gte: start, $lt: end },
+    approvalStatus: 'approved',
+  });
   const paidDays = attendance.reduce((sum, a) => sum + (a.status === 'present' ? 1 : a.status === 'half_day' ? 0.5 : 0), 0);
   const overtimeHours = attendance.reduce((sum, a) => sum + Number(a.overtimeHours || 0), 0);
   const baseAmount = employee.type === 'staff' ? Number(employee.monthlySalary || 0) : paidDays * Number(employee.dailyWage || 0);
@@ -98,6 +114,7 @@ exports.create = asyncHandler(async (req, res) => {
 });
 
 exports.markPaid = asyncHandler(async (req, res) => {
+  assertValidId(req.params.id, 'payroll ID');
   const payrollQuery = { _id: req.params.id };
   const projectScope = await scopes.projectRecords(req);
   if (projectScope.project) payrollQuery.project = projectScope.project;

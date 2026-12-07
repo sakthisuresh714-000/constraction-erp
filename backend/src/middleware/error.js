@@ -1,4 +1,9 @@
+const fs = require('fs');
+
 module.exports = (err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (req.file?.path) {
+    fs.unlink(req.file.path, () => {});
+  }
   let status = err.status || 500;
   let message = err.message || 'Server error';
   if (err.name === 'ValidationError') {

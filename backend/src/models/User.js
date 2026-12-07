@@ -10,10 +10,24 @@ const userSchema = new mongoose.Schema({
   phone: String,
   assignedProjects: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Project' }],
   isActive: { type: Boolean, default: true },
+  notificationPreferences: {
+    inAppAlerts: { type: Boolean, default: true },
+    approvalAlerts: { type: Boolean, default: true },
+    lowStockAlerts: { type: Boolean, default: true },
+    taskReminders: { type: Boolean, default: true },
+    deadlineAlerts: { type: Boolean, default: true },
+    maintenanceAlerts: { type: Boolean, default: true },
+    payrollAlerts: { type: Boolean, default: true },
+  },
+  tokenVersion: { type: Number, default: 0, select: false },
+  passwordChangedAt: Date,
 }, { timestamps: true });
 
 userSchema.pre('save', async function () {
-  if (this.isModified('password')) this.password = await bcrypt.hash(this.password, 10);
+  if (this.isModified('password')) {
+    this.password = await bcrypt.hash(this.password, 10);
+    this.passwordChangedAt = new Date();
+  }
 });
 userSchema.methods.matchPassword = function (plain) { return bcrypt.compare(plain, this.password); };
 

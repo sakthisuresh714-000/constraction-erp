@@ -396,31 +396,41 @@ export default function Dashboard() {
   const sections = [
     { title: 'Projects', tiles: !d.projects ? [] : [
       { icon: FolderKanban, tone: 'navy', label: 'Total projects', value: d.projects.total, sub: `${d.projects.planning} in planning`, href: '/projects' },
-      { icon: HardHat, tone: 'gold', label: 'Ongoing projects', value: d.projects.ongoing, sub: d.projects.onHold ? `${d.projects.onHold} on hold` : 'Work in progress', progress: pct(d.projects.ongoing, d.projects.total), progressLabel: `${d.projects.ongoing} of ${d.projects.total} projects`, href: '/projects' },
+      { icon: HardHat, tone: 'gold', label: 'Active projects', value: d.projects.ongoing, sub: d.projects.onHold ? `${d.projects.onHold} on hold` : 'Work in progress', progress: pct(d.projects.ongoing, d.projects.total), progressLabel: `${d.projects.ongoing} of ${d.projects.total} projects`, href: '/projects' },
       { icon: CheckCircle2, tone: 'green', label: 'Completed projects', value: d.projects.completed, sub: 'Handed over', progress: pct(d.projects.completed, d.projects.total), progressLabel: `${d.projects.completed} of ${d.projects.total} projects`, href: '/projects' },
-    ] },
+      { icon: AlertTriangle, tone: 'red', label: 'Delayed projects', value: d.projects.delayed || 0, sub: 'Past target end date', alert: (d.projects.delayed || 0) > 0, href: '/projects' },
+      d.projects.totalBudget !== undefined && { icon: Banknote, tone: 'navy', label: 'Total budget', value: moneyShort(d.projects.totalBudget), sub: 'Across visible projects', href: '/projects' },
+    ].filter(Boolean) },
     { title: 'Finance', tiles: !d.finance ? [] : [
       { icon: TrendingUp, tone: 'green', label: 'Total income', value: moneyShort(d.finance.income), sub: `Receivable ${moneyShort(d.finance.pendingReceivables)}`, spark: d.monthly?.map((m) => m.income), sparkId: 'sp-income', href: '/transactions' },
-      { icon: TrendingDown, tone: 'red', label: 'Total expenses', value: moneyShort(d.finance.expense), sub: 'Last 6 months', spark: d.monthly?.map((m) => m.expense), sparkId: 'sp-expense', href: '/transactions' },
+      { icon: TrendingDown, tone: 'red', label: 'Actual expenses', value: moneyShort(d.finance.expense), sub: 'Recorded expenditure', spark: d.monthly?.map((m) => m.expense), sparkId: 'sp-expense', href: '/transactions' },
       { icon: Wallet, featured: true, label: 'Net profit', value: moneyShort(d.finance.profit), sub: d.finance.profit < 0 ? 'Expenses above income' : 'Income minus expenses', progress: d.finance.profit > 0 ? pct(d.finance.profit, d.finance.income) : null, progressLabel: `${pct(d.finance.profit, d.finance.income) ?? 0}% profit margin`, href: '/reports' },
       { icon: Banknote, tone: 'amber', label: 'Pending payments', value: moneyShort(d.finance.pendingPayments), sub: 'Yet to be paid', progress: pct(d.finance.pendingPayments, d.finance.expense), progressLabel: `${pct(d.finance.pendingPayments, d.finance.expense) ?? 0}% of total expenses`, href: '/transactions' },
     ] },
     { title: 'People', tiles: [
-      d.employees && { icon: Users, tone: 'blue', label: 'Employees', value: d.employees.total, sub: `${d.employees.staff} staff, ${d.employees.labour} labour`, href: '/employees' },
-      d.attendanceToday && { icon: ListChecks, tone: 'green', label: 'Present today', value: d.attendanceToday.present, sub: 'Marked present', progress: d.employees ? pct(d.attendanceToday.present, d.employees.total) : null, progressLabel: d.employees ? `${d.attendanceToday.present} of ${d.employees.total} employees` : '', href: '/attendance' },
+      d.employees && { icon: Users, tone: 'blue', label: 'Total employees', value: d.employees.total, sub: `${d.employees.staff} staff, ${d.employees.labour} labour`, href: '/employees' },
+      d.attendanceToday && { icon: ListChecks, tone: 'green', label: "Today's attendance", value: d.attendanceToday.present, sub: 'Present + half day', progress: d.employees ? pct(d.attendanceToday.present, d.employees.total) : null, progressLabel: d.employees ? `${d.attendanceToday.present} of ${d.employees.total} employees` : '', href: '/attendance' },
       d.tasks && { icon: ListChecks, tone: 'amber', label: 'Open tasks', value: d.tasks.open, sub: `${d.tasks.overdue} overdue`, alert: d.tasks.overdue > 0, href: '/tasks' },
     ].filter(Boolean) },
     { title: 'Operations', tiles: [
-      d.inventory && { icon: Boxes, tone: 'amber', label: 'Low-stock items', value: d.inventory.lowStockCount, sub: `of ${d.inventory.items} materials`, alert: d.inventory.lowStockCount > 0, href: '/materials' },
-      d.purchase && { icon: ClipboardList, tone: 'blue', label: 'Pending requests', value: d.purchase.pendingRequests, sub: `${d.purchase.openOrders} open POs`, href: '/purchase-requests' },
+      d.pendingApprovals !== undefined && { icon: ClipboardList, tone: 'gold', label: 'Pending approvals', value: d.pendingApprovals, sub: 'Purchase requests & attendance', alert: d.pendingApprovals > 0, href: '/approvals' },
+      d.inventory && { icon: Boxes, tone: 'amber', label: 'Material stock alerts', value: d.inventory.lowStockCount, sub: `of ${d.inventory.items} materials`, alert: d.inventory.lowStockCount > 0, href: '/materials' },
+      d.purchase && { icon: ClipboardList, tone: 'blue', label: 'Open purchase orders', value: d.purchase.openOrders, sub: `${d.purchase.pendingRequests} pending PRs`, href: '/purchase-orders' },
       d.safety && { icon: ShieldAlert, tone: 'red', label: 'Open incidents', value: d.safety.openIncidents, sub: 'Safety', alert: d.safety.openIncidents > 0, href: '/safety' },
       d.quality && { icon: AlertTriangle, tone: 'amber', label: 'Open defects', value: d.quality.openDefects, sub: 'Quality', alert: d.quality.openDefects > 0, href: '/quality' },
     ].filter(Boolean) },
   ];
   const by = (title) => sections.find((x) => x.title === title).tiles;
-  const emp = by('People').filter((x) => x.label === 'Employees');
-  const restPeople = by('People').filter((x) => x.label !== 'Employees');
+  const emp = by('People').filter((x) => x.label === 'Total employees');
+  const restPeople = by('People').filter((x) => x.label !== 'Total employees');
   const tiles = [...by('Projects'), ...emp, ...by('Finance'), ...restPeople, ...by('Operations')];
+
+  const attendanceChartData = d.attendanceToday ? [
+    { label: 'Present', count: d.attendanceToday.fullPresent ?? d.attendanceToday.present ?? 0 },
+    { label: 'Half Day', count: d.attendanceToday.halfDay ?? 0 },
+    { label: 'Absent', count: d.attendanceToday.absent ?? 0 },
+    { label: 'On Leave', count: d.attendanceToday.leave ?? 0 },
+  ] : null;
 
   return (
     <div className="space-y-7">
@@ -534,6 +544,77 @@ export default function Dashboard() {
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {d.budgetUtilization?.length > 0 && (
+          <section className="card overflow-hidden border-t-[3px] border-t-[#D9AF35] p-6 xl:col-span-2">
+            <div className="mb-5 flex items-center justify-between border-b border-[#EDF1F7] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#14213D] text-[#F6E3A1]"><Wallet size={18} /></span>
+                <h2 className="text-xl text-[#0B1B36]">Budget utilization by project</h2>
+              </div>
+              <Link href="/projects" className="btn-outline px-3 py-1.5 text-xs">Projects <ArrowUpRight size={14} /></Link>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={d.budgetUtilization} barGap={6}>
+                  <CartesianGrid stroke="#E7ECF4" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" tickLine={false} axisLine={{ stroke: '#DDE3EE' }} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                  <YAxis tickFormatter={(v) => (v >= 1e5 ? `${v / 1e5}L` : v)} tickLine={false} axisLine={false} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Legend iconType="circle" wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                  <Bar dataKey="budget" name="Budget" fill="#14213D" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                  <Bar dataKey="spent" name="Actual Spent" fill="#D4AF37" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+        )}
+
+        {attendanceChartData && (
+          <section className="card overflow-hidden border-t-[3px] border-t-[#14213D] p-6">
+            <div className="mb-5 flex items-center justify-between border-b border-[#EDF1F7] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FDF7E3] text-[#9E7412] ring-1 ring-[#D9AF35]/35"><Users size={18} /></span>
+                <h2 className="text-xl text-[#0B1B36]">Attendance overview</h2>
+              </div>
+              <Link href="/attendance" className="btn-outline px-3 py-1.5 text-xs">Register <ArrowUpRight size={14} /></Link>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={attendanceChartData}>
+                  <CartesianGrid stroke="#E7ECF4" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#DDE3EE' }} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                  <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" name="Workers" fill="#14213D" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+        )}
+
+        {d.materialConsumption?.length > 0 && (
+          <section className="card overflow-hidden border-t-[3px] border-t-[#D4AF37] p-6 xl:col-span-3">
+            <div className="mb-5 flex items-center justify-between border-b border-[#EDF1F7] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#14213D] text-[#F6E3A1]"><Boxes size={18} /></span>
+                <h2 className="text-xl text-[#0B1B36]">Material consumption (last 30 days)</h2>
+              </div>
+              <Link href="/stock" className="btn-outline px-3 py-1.5 text-xs">Stock ledger <ArrowUpRight size={14} /></Link>
+            </div>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={d.materialConsumption}>
+                  <CartesianGrid stroke="#E7ECF4" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" tickLine={false} axisLine={{ stroke: '#DDE3EE' }} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fill: '#5C6B82', fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="consumed" name="Consumed Qty" fill="#D4AF37" radius={[6, 6, 0, 0]} maxBarSize={42} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </section>
         )}
 

@@ -54,4 +54,18 @@ const quotations = async (req) => {
   return {};
 };
 
-module.exports = { PROJECT_SCOPED_ROLES, projects, projectRecords, transactions, documents, quotations, clientProjectIds, projectManagerProjectIds, assignedProjectIds };
+const equipment = async (req) => {
+  if (req.user.role === 'equipment_manager') {
+    const ids = await assignedProjectIds(req);
+    return {
+      $or: [
+        { project: null },
+        { project: { $exists: false } },
+        ...(ids.length ? [{ project: { $in: ids } }] : []),
+      ],
+    };
+  }
+  return projectRecords(req);
+};
+
+module.exports = { PROJECT_SCOPED_ROLES, projects, projectRecords, transactions, documents, quotations, equipment, clientProjectIds, projectManagerProjectIds, assignedProjectIds };

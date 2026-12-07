@@ -5,6 +5,7 @@ import api, { errMsg } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import Badge from '@/components/Badge';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 /* ───────── Attendance module: navy + gold ───────── */
 const NAVY = '#0A2142';
@@ -54,8 +55,19 @@ function StatBox({ icon: Icon, label, value, sub }) {
 }
 
 function Overlay({ children, onClose, wide }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#040A14]/70 p-4 backdrop-blur-md sm:py-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#040A14]/70 p-4 backdrop-blur-md sm:py-10"
+      role="dialog"
+      aria-modal="true"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
       <div className={`card animate-modal w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} overflow-hidden border-[#D9AF35]/30 shadow-[0_36px_95px_-20px_rgba(4,10,20,0.75)]`}>
         {children}
       </div>
@@ -86,12 +98,14 @@ export default function AttendancePage() {
   const [projects, setProjects] = useState([]);
   const [summary, setSummary] = useState(null);
   const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
   const [filters, setFilters] = useState({ from: localDate(), to: localDate(), status: '', approvalStatus: '', search: '' });
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
+  const [dialog, setDialog] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [entry, setEntry] = useState(null); // {} | { record }
   const [view, setView] = useState(null);
@@ -118,14 +132,14 @@ export default function AttendancePage() {
         params: {
           from: filters.from || undefined, to: filters.to || undefined, project: project || undefined,
           status: filters.status || undefined, approvalStatus: filters.approvalStatus || undefined,
-          search: filters.search || undefined, limit: 300,
+          search: filters.search || undefined, page, limit: perPage,
         },
       });
-      setRows(r.data.data);
-      setPage(1);
+      setRows(r.data.data || []);
+      setTotal(r.data.total ?? (r.data.data || []).length);
     } catch (e) { setError(errMsg(e)); }
     finally { setLoading(false); }
-  }, [filters, project]);
+  }, [filters, project, page, perPage]);
 
   useEffect(() => { loadSummary(); }, [loadSummary]);
   useEffect(() => { const t = setTimeout(loadRows, 300); return () => clearTimeout(t); }, [loadRows]);
@@ -140,10 +154,18 @@ export default function AttendancePage() {
   const canEdit = can('attendance', 'u');
   const canDelete = can('attendance', 'd');
 
-  const remove = async (row) => {
-    if (!window.confirm('Delete this attendance record? This cannot be undone.')) return;
-    try { await api.delete(`/attendance/${row._id}`); notify('Deleted'); reload(); }
-    catch (e) { notify(errMsg(e), 'error'); }
+  const remove = (row) => {
+    setDialog({
+      title: 'Delete Attendance Record',
+      message: `Delete attendance for ${row.employee?.name || 'this employee'} on ${fmtDate(row.date)}? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        setDialog(null);
+        try { await api.delete(`/attendance/${row._id}`); notify('Deleted'); reload(); }
+        catch (e) { notify(errMsg(e), 'error'); }
+      },
+    });
   };
 
   const review = async (ids, status) => {
@@ -156,17 +178,21 @@ export default function AttendancePage() {
       const r = await api.get('/attendance', { params: { date, project: project || undefined, approvalStatus: 'pending', limit: 500 } });
       const ids = r.data.data.map((x) => x._id);
       if (!ids.length) return notify('Nothing pending for this date');
-      if (!window.confirm(`Approve ${ids.length} pending attendance record(s) for ${fmtDate(date)}?`)) return;
-      await review(ids, 'approved');
+      setDialog({
+        title: 'Approve Pending Attendance',
+        message: `Approve ${ids.length} pending attendance record(s) for ${fmtDate(date)}?`,
+        confirmLabel: 'Approve All',
+        onConfirm: async () => { setDialog(null); await review(ids, 'approved'); },
+      });
     } catch (e) { notify(errMsg(e), 'error'); }
   };
 
   const hasActions = true;
   const colSpan = 10;
-  const set = (k, v) => setFilters((f) => ({ ...f, [k]: v }));
-  const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+  const set = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); };
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
   const safePage = Math.min(page, totalPages);
-  const pagedRows = rows.slice((safePage - 1) * perPage, safePage * perPage);
+  const pagedRows = rows;
 
   return (
     <div className="space-y-6">
@@ -322,10 +348,10 @@ export default function AttendancePage() {
             </tbody>
           </table>
         </div>
-        {!loading && rows.length > 0 && (
+        {!loading && total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DDE3EE] bg-[#F7F9FC] px-5 py-3.5">
             <div className="flex items-center gap-3">
-              <p className="text-xs font-semibold text-slate-500 tabular-nums">{rows.length} {rows.length === 1 ? 'record' : 'records'}</p>
+              <p className="text-xs font-semibold text-slate-500 tabular-nums">Showing {(safePage - 1) * perPage + 1}–{Math.min(safePage * perPage, total)} of {total}</p>
               <select
                 aria-label="Rows per page"
                 value={perPage}
@@ -363,6 +389,7 @@ export default function AttendancePage() {
           onSaved={(m) => { setEntry(null); notify(m); reload(); }} />
       )}
       {view && <ViewModal row={view} onClose={() => setView(null)} />}
+      <ConfirmDialog open={!!dialog} {...(dialog || {})} onCancel={() => setDialog(null)} />
 
       {toast && (
         <div role="status" className={`animate-toast fixed bottom-6 right-6 z-[60] flex items-center gap-3 overflow-hidden rounded-xl border border-white/10 py-3.5 pl-5 pr-6 text-sm font-medium text-white shadow-[0_24px_60px_-15px_rgba(4,14,31,0.65)] ${toast.type === 'error' ? 'bg-[#8F2F28]' : 'bg-[#0A2142]'}`}>

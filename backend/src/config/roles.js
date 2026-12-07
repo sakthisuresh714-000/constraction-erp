@@ -7,6 +7,7 @@ const MODULES = [
   'dashboard', 'projects', 'tasks', 'siteReports', 'employees', 'attendance',
   'materials', 'stock', 'purchaseRequests', 'quotations', 'purchaseOrders',
   'parties', 'transactions', 'quality', 'safety', 'equipment', 'documents',
+  'boq', 'contractorBills',
   'reports', 'users', 'payroll', 'auditLogs',
 ];
 
@@ -39,16 +40,16 @@ const PERMISSIONS = {
   general_manager: {
     projects: 'rcu', tasks: 'rcu', siteReports: 'r', employees: 'r', attendance: 'r', materials: 'r',
     stock: 'r', purchaseRequests: 'ru', quotations: 'r', purchaseOrders: 'ru', parties: 'rcu',
-    transactions: 'r', quality: 'r', safety: 'r', equipment: 'r', documents: 'rc', reports: 'r',
+    transactions: 'r', quality: 'r', safety: 'r', equipment: 'r', documents: 'rc', boq: 'rcu', contractorBills: 'ru', reports: 'r',
   },
   project_manager: {
     projects: 'rcu', tasks: 'rcud', siteReports: 'r', employees: 'r', attendance: 'r', materials: 'r',
     stock: 'r', purchaseRequests: 'rcu', quotations: 'r', purchaseOrders: 'r', parties: 'r',
-    quality: 'r', safety: 'r', equipment: 'r', documents: 'rcud', reports: 'r',
+    quality: 'r', safety: 'r', equipment: 'r', documents: 'rcud', boq: 'rcu', contractorBills: 'rcu', reports: 'r',
   },
   site_engineer: {
     projects: 'r', tasks: 'ru', siteReports: 'rcu', materials: 'r', stock: 'r', purchaseRequests: 'rc',
-    quality: 'rcu', safety: 'rc', equipment: 'r', documents: 'rc',
+    quality: 'rcu', safety: 'rc', equipment: 'r', documents: 'rc', boq: 'r',
   },
   supervisor: {
     projects: 'r', tasks: 'r', siteReports: 'rc', employees: 'r', attendance: 'rcu', materials: 'r',
@@ -65,13 +66,13 @@ const PERMISSIONS = {
     projects: 'r', employees: 'rcud', attendance: 'rcud', reports: 'r', payroll: 'rc',
   },
   accountant: {
-    projects: 'r', transactions: 'rcud', purchaseOrders: 'r', parties: 'r', employees: 'r', reports: 'r', payroll: 'ru',
+    projects: 'r', transactions: 'rcud', purchaseOrders: 'r', parties: 'r', employees: 'r', reports: 'r', payroll: 'ru', contractorBills: 'ru', boq: 'r',
   },
   finance_manager: {
     projects: 'r', transactions: 'rcud', purchaseOrders: 'ru', purchaseRequests: 'ru', parties: 'rcu',
-    employees: 'r', reports: 'r', payroll: 'ru',
+    employees: 'r', reports: 'r', payroll: 'ru', contractorBills: 'rcud', boq: 'ru',
   },
-  contractor: { projects: 'r', tasks: 'r', siteReports: 'r', documents: 'r' },
+  contractor: { projects: 'r', tasks: 'r', siteReports: 'r', documents: 'r', contractorBills: 'rc' },
   client: { projects: 'r', transactions: 'r', documents: 'r' }, // scoped to own projects in controllers
   safety_officer: {
     projects: 'r', safety: 'rcud', quality: 'r', siteReports: 'r', documents: 'r', equipment: 'r',
@@ -100,7 +101,16 @@ const can = (role, module, action = 'r') => {
 
 const permissionsFor = (role) =>
   Object.fromEntries(
-    MODULES.map((m) => [m, role === 'super_admin' ? 'rcud' : ['dashboard', 'auditLogs'].includes(m) ? '' : getRolePerms(role)[m] || ''])
+    MODULES.map((m) => [
+      m,
+      role === 'super_admin'
+        ? 'rcud'
+        : m === 'dashboard'
+          ? 'r'
+          : m === 'auditLogs'
+            ? ''
+            : getRolePerms(role)[m] || '',
+    ])
   );
 
 // Modules the Super Admin can grant to other roles. "users" stays Super Admin only (prevents privilege escalation).

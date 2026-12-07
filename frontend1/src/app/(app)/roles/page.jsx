@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import api, { errMsg } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 const LABELS = {
   projects: 'Projects', tasks: 'Planning & Scheduling', siteReports: 'Site Management', employees: 'Employees & Labour',
@@ -20,6 +21,7 @@ export default function RolesPage() {
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState(null);
 
   const load = (keep) => api.get('/roles').then((r) => {
     setData(r.data);
@@ -34,7 +36,19 @@ export default function RolesPage() {
   const current = useMemo(() => data?.roles.find((r) => r.role === role), [data, role]);
 
   const pick = (r) => {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    if (dirty) {
+      setDialog({
+        title: 'Discard unsaved changes?',
+        message: 'You have unsaved permission edits for the current role.',
+        confirmLabel: 'Discard',
+        danger: true,
+        onConfirm: () => {
+          setDialog(null);
+          setRole(r.role); setPerms(r.permissions); setDirty(false); setMsg(null);
+        },
+      });
+      return;
+    }
     setRole(r.role); setPerms(r.permissions); setDirty(false); setMsg(null);
   };
 
@@ -57,10 +71,18 @@ export default function RolesPage() {
     finally { setSaving(false); }
   };
 
-  const reset = async () => {
-    if (!window.confirm('Reset this role to the default permissions?')) return;
-    try { const r = await api.post(`/roles/${role}/reset`); await load(role); setMsg({ type: 'ok', text: r.data.message }); }
-    catch (e) { setMsg({ type: 'error', text: errMsg(e) }); }
+  const reset = () => {
+    setDialog({
+      title: 'Reset Role Permissions',
+      message: `Reset ${current?.label || role} to factory default permissions?`,
+      confirmLabel: 'Reset to default',
+      danger: true,
+      onConfirm: async () => {
+        setDialog(null);
+        try { const r = await api.post(`/roles/${role}/reset`); await load(role); setMsg({ type: 'ok', text: r.data.message }); }
+        catch (e) { setMsg({ type: 'error', text: errMsg(e) }); }
+      },
+    });
   };
 
   if (!can('users', 'r')) return <p className="card p-6 text-red-600">Only Super Admin can manage roles & permissions.</p>;
@@ -133,6 +155,7 @@ export default function RolesPage() {
           </p>
         </div>
       </div>
+      <ConfirmDialog open={!!dialog} {...(dialog || {})} onCancel={() => setDialog(null)} />
     </div>
   );
 }

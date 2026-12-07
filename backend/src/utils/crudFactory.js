@@ -3,6 +3,7 @@ const nextCode = require('./nextCode');
 const httpError = require('./httpError');
 const { writeAudit } = require('./audit');
 const { notifyModuleAction } = require('./notifications');
+const { assertValidId, safeString, stripOperators } = require('./sanitize');
 
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PROTECTED = ['_id', 'id', 'code', 'createdBy', 'createdAt', 'updatedAt', '__v'];
@@ -36,23 +37,24 @@ module.exports = (Model, opts = {}) => {
 
   const list = asyncHandler(async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(500, parseInt(req.query.limit, 10) || 100);
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 100));
     const scopeFilter = await getScope(req);
     const q = { ...scopeFilter };
     filterFields.forEach((f) => {
-      if (!req.query[f]) return;
-      const requested = String(req.query[f]);
+      const requested = safeString(req.query[f]);
+      if (!requested) return;
       const allowed = scopeFilter[f];
       if (allowed && Array.isArray(allowed.$in)) {
         q[f] = allowed.$in.some((id) => String(id) === requested) ? requested : { $in: [] };
       } else if (allowed !== undefined) {
         q[f] = String(allowed) === requested ? requested : { $in: [] };
       } else {
-        q[f] = req.query[f];
+        q[f] = requested;
       }
     });
-    if (req.query.search && searchFields.length) {
-      q.$or = searchFields.map((f) => ({ [f]: { $regex: esc(req.query.search), $options: 'i' } }));
+    const search = safeString(req.query.search);
+    if (search && searchFields.length) {
+      q.$or = searchFields.map((f) => ({ [f]: { $regex: esc(search), $options: 'i' } }));
     }
     const [docs, total] = await Promise.all([
       Model.find(q).populate(populate).sort(sort).skip((page - 1) * limit).limit(limit),
@@ -64,13 +66,19 @@ module.exports = (Model, opts = {}) => {
   });
 
   const getOne = asyncHandler(async (req, res) => {
+    assertValidId(req.params.id, `${Model.modelName} ID`);
     const doc = await Model.findOne({ ...(await getScope(req)), _id: req.params.id }).populate(populate);
     if (!doc) throw httpError(404, 'Record not found');
-    res.json({ data: doc });
+    let data = doc.toJSON();
+    if (decorate) {
+      const decorated = await decorate([data], req);
+      data = decorated[0] || data;
+    }
+    res.json({ data });
   });
 
   const create = asyncHandler(async (req, res) => {
-    const body = { ...req.body };
+    const body = stripOperators({ ...req.body });
     PROTECTED.forEach((k) => delete body[k]);
     if (Model.schema.path('createdBy')) body.createdBy = req.user._id;
     if (codePrefix) body.code = await nextCode(Model.modelName, codePrefix);
@@ -84,9 +92,10 @@ module.exports = (Model, opts = {}) => {
   });
 
   const update = asyncHandler(async (req, res) => {
+    assertValidId(req.params.id, `${Model.modelName} ID`);
     const doc = await Model.findOne({ ...(await getScope(req)), _id: req.params.id });
     if (!doc) throw httpError(404, 'Record not found');
-    const body = { ...req.body };
+    const body = stripOperators({ ...req.body });
     PROTECTED.forEach((k) => delete body[k]);
     const before = doc.toObject({ depopulate: true });
     if (beforeUpdate) await beforeUpdate(req, body, doc);
@@ -100,6 +109,7 @@ module.exports = (Model, opts = {}) => {
   });
 
   const remove = asyncHandler(async (req, res) => {
+    assertValidId(req.params.id, `${Model.modelName} ID`);
     const doc = await Model.findOne({ ...(await getScope(req)), _id: req.params.id });
     if (!doc) throw httpError(404, 'Record not found');
     if (beforeDelete) await beforeDelete(req, doc);

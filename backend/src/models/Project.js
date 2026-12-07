@@ -13,5 +13,13 @@ module.exports = mongoose.model('Project', new Schema({
   status: { type: String, enum: ['planning', 'ongoing', 'on_hold', 'completed', 'cancelled'], default: 'planning' },
   progress: { type: Number, default: 0, min: 0, max: 100 },
   description: String,
+  teamMembers: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+  milestones: [{
+    title: { type: String, required: true, trim: true },
+    dueDate: Date,
+    status: { type: String, enum: ['pending', 'in_progress', 'completed', 'delayed'], default: 'pending' },
+    progress: { type: Number, default: 0, min: 0, max: 100 },
+    notes: String,
+  }],
   createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true }));

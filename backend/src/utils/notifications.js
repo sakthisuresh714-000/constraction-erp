@@ -1,15 +1,32 @@
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 
-async function notifyUsers({ roles = [], userIds = [], title, message, type = 'info', href = '', metadata = {} }) {
+const CATEGORY_KEY = {
+  approval: 'approvalAlerts',
+  lowStock: 'lowStockAlerts',
+  task: 'taskReminders',
+  deadline: 'deadlineAlerts',
+  maintenance: 'maintenanceAlerts',
+  payroll: 'payrollAlerts',
+};
+
+async function notifyUsers({ roles = [], userIds = [], title, message, type = 'info', href = '', metadata = {}, category = 'general' }) {
   try {
     // Owner/Super Admin receive the complete audit-style alert stream.
     const recipientRoles = [...new Set(['owner', 'super_admin', ...roles])];
     const clauses = [{ role: { $in: recipientRoles } }];
     if (userIds?.length) clauses.push({ _id: { $in: userIds } });
-    const users = await User.find({ isActive: true, $or: clauses }).select('_id');
-    if (!users.length) return [];
-    const created = await Notification.insertMany(users.map((u) => ({ recipient: u._id, title, message, type, href, metadata })));
+    const users = await User.find({ isActive: true, $or: clauses }).select('_id notificationPreferences');
+    const prefField = CATEGORY_KEY[category];
+    const eligible = users.filter((u) => {
+      const p = u.notificationPreferences;
+      if (!p) return true;
+      if (p.inAppAlerts === false) return false;
+      if (prefField && p[prefField] === false) return false;
+      return true;
+    });
+    if (!eligible.length) return [];
+    const created = await Notification.insertMany(eligible.map((u) => ({ recipient: u._id, title, message, type, href, metadata })));
     // Socket.IO is optional in tests and remains safe during staged deployments.
     const io = global.io;
     if (io) created.forEach((item) => io.to(`user:${item.recipient}`).emit('notification:new', item.toJSON()));

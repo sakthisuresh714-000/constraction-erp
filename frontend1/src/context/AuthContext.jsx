@@ -17,16 +17,19 @@ export function AuthProvider({ children }) {
     setReady(true);
   }, []);
 
+  const refreshMe = useCallback(async () => {
+    if (!auth?.token) return;
+    const r = await api.get('/auth/me');
+    const next = { token: auth.token, user: r.data.user, permissions: r.data.permissions };
+    localStorage.setItem('erp_auth', JSON.stringify(next));
+    setAuth(next);
+  }, [auth?.token]);
+
   // re-sync role + permissions from the server on every app load (admin may have changed the role)
   useEffect(() => {
     if (!auth?.token) return;
-    api.get('/auth/me').then((r) => {
-      const next = { token: auth.token, user: r.data.user, permissions: r.data.permissions };
-      localStorage.setItem('erp_auth', JSON.stringify(next));
-      setAuth(next);
-    }).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auth?.token]);
+    refreshMe().catch(() => {});
+  }, [auth?.token, refreshMe]);
 
   const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
@@ -34,6 +37,15 @@ export function AuthProvider({ children }) {
     localStorage.setItem('erp_auth', JSON.stringify(next));
     setAuth(next);
     return next;
+  }, []);
+
+  const updateToken = useCallback((token) => {
+    setAuth((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, token };
+      try { localStorage.setItem('erp_auth', JSON.stringify(next)); } catch {}
+      return next;
+    });
   }, []);
 
   const logout = useCallback(() => {
@@ -45,5 +57,5 @@ export function AuthProvider({ children }) {
   // can('projects', 'c') -> does the logged in role have "create" on projects?
   const can = useCallback((mod, act = 'r') => !!auth?.permissions?.[mod]?.includes(act), [auth]);
 
-  return <AuthCtx.Provider value={{ user: auth?.user, auth, ready, login, logout, can }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user: auth?.user, auth, ready, login, logout, can, updateToken, refreshMe }}>{children}</AuthCtx.Provider>;
 }

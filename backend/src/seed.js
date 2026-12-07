@@ -16,7 +16,7 @@ const nextCode = require('./utils/nextCode');
 const { moveStock } = require('./utils/inventory');
 
 (async () => {
-  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/construction_erp');
+  await mongoose.connect(process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/construction_erp');
   const existingCounts = await Promise.all([
     User.countDocuments(), Project.countDocuments(), Party.countDocuments(), Task.countDocuments(),
     Material.countDocuments(), Employee.countDocuments(), Transaction.countDocuments(), Counter.countDocuments(),

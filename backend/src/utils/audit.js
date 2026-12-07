@@ -3,7 +3,7 @@ const AuditLog = require('../models/AuditLog');
 function safeSnapshot(doc) {
   if (!doc) return {};
   const raw = typeof doc.toObject === 'function' ? doc.toObject({ depopulate: true }) : { ...doc };
-  for (const key of ['password', '__v']) delete raw[key];
+  for (const key of ['password', 'tokenVersion', '__v']) delete raw[key];
   return raw;
 }
 

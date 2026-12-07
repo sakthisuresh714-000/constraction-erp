@@ -7,6 +7,11 @@ module.exports = mongoose.model('Safety', new Schema({
   severity: { type: String, enum: ['low', 'medium', 'high'], default: 'low' },
   status: { type: String, enum: ['open', 'closed'], default: 'open' },
   date: { type: Date, default: Date.now },
+  checklistItems: [{
+    item: { type: String, trim: true },
+    passed: { type: Boolean, default: true },
+    remarks: String,
+  }],
   description: String,
   createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true }));

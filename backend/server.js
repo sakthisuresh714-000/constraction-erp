@@ -12,20 +12,24 @@ const morgan = require('morgan');
 const connectDB = require('./src/config/db');
 const { loadPermissions } = require('./src/config/permissionStore');
 const errorHandler = require('./src/middleware/error');
+const createRateLimiter = require('./src/middleware/rateLimit');
+const { sanitizeRequest, isValidId } = require('./src/utils/sanitize');
 
 // Environment validation
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error('JWT_SECRET must be configured with at least 32 characters');
 }
 
+const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
 if (
   process.env.NODE_ENV === 'production' &&
-  (!process.env.MONGODB_URI || !process.env.CLIENT_URL)
+  (!mongoUri || !process.env.CLIENT_URL)
 ) {
-  throw new Error('Production requires MONGODB_URI and CLIENT_URL');
+  throw new Error('Production requires MONGO_URI (or MONGODB_URI) and CLIENT_URL');
 }
 
 const app = express();
+app.disable('x-powered-by');
 
 // Allowed frontend origins
 const allowedOrigins = (
@@ -43,9 +47,9 @@ const corsOptions = {
       return callback(null, true);
     }
 
-    console.log('Blocked CORS origin:', origin);
-
-    return callback(new Error('Not allowed by CORS'));
+    const err = new Error('Not allowed by CORS');
+    err.status = 403;
+    return callback(err);
   },
   credentials: true,
   methods: [
@@ -73,6 +77,14 @@ app.use(cors(corsOptions));
 // JSON middleware
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use(sanitizeRequest);
+
+// General API rate limiting
+app.use('/api', createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 400,
+  message: 'Too many API requests, please slow down.'
+}));
 
 // Logger
 if (process.env.NODE_ENV !== 'test') {
@@ -81,9 +93,12 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Health check
 app.get('/api/health', (req, res) => {
+  const mongoose = require('mongoose');
   res.json({
-    ok: true,
-    name: 'Construction ERP API'
+    ok: mongoose.connection.readyState === 1,
+    dbState: mongoose.connection.readyState,
+    uptimeSeconds: Math.round(process.uptime()),
+    name: 'Construction ERP API',
   });
 });
 
@@ -112,6 +127,8 @@ app.use('/api/quality', require('./src/routes/qualityRoutes'));
 app.use('/api/safety', require('./src/routes/safetyRoutes'));
 app.use('/api/equipment', require('./src/routes/equipmentRoutes'));
 app.use('/api/documents', require('./src/routes/documentRoutes'));
+app.use('/api/boq', require('./src/routes/boqRoutes'));
+app.use('/api/contractor-bills', require('./src/routes/contractorBillRoutes'));
 
 // 404 handler
 app.use((req, res) => {
@@ -144,16 +161,16 @@ connectDB()
     // Socket authentication
     io.use(async (socket, next) => {
       try {
-        const payload = jwt.verify(
-          socket.handshake.auth?.token,
-          process.env.JWT_SECRET
-        );
+        const token = socket.handshake.auth?.token;
+        if (!token || typeof token !== 'string') return next(new Error('Unauthorized'));
+        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        if (!isValidId(payload?.id)) return next(new Error('Unauthorized'));
 
         const user = await require('./src/models/User')
           .findById(payload.id)
-          .select('_id isActive');
+          .select('_id isActive +tokenVersion');
 
-        if (!user || !user.isActive) {
+        if (!user || !user.isActive || (payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
           return next(new Error('Unauthorized'));
         }
 
@@ -175,6 +192,11 @@ connectDB()
     server.listen(PORT, () => {
       console.log(`API running on port ${PORT}`);
       console.log('Allowed frontend origins:', allowedOrigins);
+      if (process.env.NODE_ENV !== 'test') {
+        const { runAlertScan } = require('./src/utils/alerts');
+        setTimeout(() => runAlertScan().catch(() => {}), 15000);
+        setInterval(() => runAlertScan().catch(() => {}), 6 * 60 * 60 * 1000);
+      }
     });
   })
   .catch((err) => {

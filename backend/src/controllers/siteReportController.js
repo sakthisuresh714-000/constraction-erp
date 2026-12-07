@@ -5,6 +5,7 @@ const crud = require('../utils/crudFactory');
 const httpError = require('../utils/httpError');
 const { moveStock } = require('../utils/inventory');
 const scopes = require('../utils/scopes');
+const { assertExists, assertNonNegative } = require('../utils/validators');
 
 async function syncProjectProgress(projectId) {
   const latest = await SiteReport.findOne({ project: projectId, progressPercent: { $ne: null } }).sort({ date: -1, createdAt: -1 });
@@ -23,12 +24,22 @@ module.exports = crud(SiteReport, {
   sort: { date: -1, createdAt: -1 },
   scope: scopes.projectRecords,
   beforeCreate: async (req, body) => {
+    await assertExists(Project, body.project, 'project');
+    assertNonNegative(body.workersPresent, 'Workers present');
+    if (body.progressPercent !== undefined && body.progressPercent !== null && (Number(body.progressPercent) < 0 || Number(body.progressPercent) > 100)) {
+      throw httpError(400, 'Progress percent must be between 0 and 100');
+    }
     if (!body.material) { delete body.material; body.materialUsed = 0; return; }
-    const m = await Material.findById(body.material);
-    if (!m) throw httpError(400, 'Material not found');
+    const m = await Material.findOne({ _id: body.material, isActive: { $ne: false } });
+    if (!m) throw httpError(400, 'Select an active material');
     if (Number(body.materialUsed) > m.stock) throw httpError(400, `Only ${m.stock} ${m.unit} of ${m.name} available in stock`);
   },
   beforeUpdate: async (req, body) => {
+    if (body.project) await assertExists(Project, body.project, 'project');
+    assertNonNegative(body.workersPresent, 'Workers present');
+    if (body.progressPercent !== undefined && body.progressPercent !== null && (Number(body.progressPercent) < 0 || Number(body.progressPercent) > 100)) {
+      throw httpError(400, 'Progress percent must be between 0 and 100');
+    }
     if (body.material !== undefined || body.materialUsed !== undefined) {
       throw httpError(400, 'Material consumption cannot be edited after a site report is created. Use a corrective Stock Movement to preserve the inventory ledger.');
     }

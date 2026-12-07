@@ -18,10 +18,14 @@ export const ROLE_OPTIONS = [
 ].map(([value, label]) => ({ value, label }));
 
 const projectRef = { name: 'project', label: 'Project', type: 'ref', ref: { endpoint: 'projects', label: 'name' } };
+const projectFilter = { name: 'project', label: 'Project', type: 'ref', endpoint: 'projects', optionLabel: 'name', perm: 'projects' };
 
 export const MODULES = {
   projects: {
-    title: 'Projects', singular: 'Project', endpoint: 'projects', perm: 'projects',
+    title: 'Projects', singular: 'Project', endpoint: 'projects', perm: 'projects', detailRoute: true,
+    filters: [
+      { name: 'status', label: 'Status', options: status('planning', 'ongoing', 'on_hold', 'completed', 'cancelled') },
+    ],
     columns: [
       { key: 'code', label: 'Code' }, { key: 'name', label: 'Project' }, { key: 'location', label: 'Location' },
       { key: 'client.name', label: 'Client' }, { key: 'budget', label: 'Budget', type: 'money' },
@@ -34,17 +38,23 @@ export const MODULES = {
       { name: 'client', label: 'Client', type: 'ref', ref: { endpoint: 'parties', query: { type: 'client' }, label: 'name', perm: 'parties' } },
       { name: 'projectManager', label: 'Project manager', type: 'ref', ref: { endpoint: 'users', query: { role: 'project_manager' }, label: 'name', perm: 'users' } },
       { name: 'clientUser', label: 'Client portal login', type: 'ref', ref: { endpoint: 'users', query: { role: 'client' }, label: 'name', perm: 'users' } },
+      { name: 'teamMembers', label: 'Assigned project team', type: 'multiref', ref: { endpoint: 'users', query: { isActive: true }, label: 'name', perm: 'users' }, full: true },
       { name: 'budget', label: 'Budget (₹)', type: 'number' },
       { name: 'startDate', label: 'Start date', type: 'date' },
       { name: 'endDate', label: 'End date', type: 'date' },
       { name: 'status', label: 'Status', type: 'select', options: status('planning', 'ongoing', 'on_hold', 'completed', 'cancelled'), default: 'planning' },
       { name: 'progress', label: 'Progress (%)', type: 'number' },
+      { name: 'dependencies', label: 'Task dependencies (predecessors)', type: 'multiref', ref: { endpoint: 'tasks', label: 'title', perm: 'tasks' }, full: true },
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
   },
 
   tasks: {
     title: 'Planning & Scheduling', singular: 'Task', endpoint: 'tasks', perm: 'tasks',
+    filters: [
+      projectFilter,
+      { name: 'status', label: 'Status', options: status('todo', 'in_progress', 'completed', 'delayed') },
+    ],
     columns: [
       { key: 'title', label: 'Task' }, { key: 'project.name', label: 'Project' }, { key: 'assignedTo.name', label: 'Assigned to' },
       { key: 'dueDate', label: 'Due', type: 'date' }, { key: 'priority', label: 'Priority', type: 'badge' },
@@ -59,13 +69,19 @@ export const MODULES = {
       { name: 'priority', label: 'Priority', type: 'select', options: status('low', 'medium', 'high'), default: 'medium' },
       { name: 'status', label: 'Status', type: 'select', options: status('todo', 'in_progress', 'completed', 'delayed'), default: 'todo' },
       { name: 'progress', label: 'Progress (%)', type: 'number' },
+      { name: 'dependencies', label: 'Task dependencies (predecessors)', type: 'multiref', ref: { endpoint: 'tasks', label: 'title', perm: 'tasks' }, full: true },
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
     actions: [{ label: 'Complete', show: (r) => r.status !== 'completed', method: 'put', body: { status: 'completed' } }],
   },
 
   employees: {
-    title: 'Employees & Labour', singular: 'Employee', endpoint: 'employees', perm: 'employees',
+    title: 'Employees & Labour', singular: 'Employee', endpoint: 'employees', perm: 'employees', detailRoute: true,
+    filters: [
+      { name: 'type', label: 'Type', options: status('staff', 'labour') },
+      { name: 'status', label: 'Status', options: status('active', 'inactive', 'on_leave') },
+      projectFilter,
+    ],
     columns: [
       { key: 'code', label: 'ID' }, { key: 'name', label: 'Name' }, { key: 'designation', label: 'Designation' },
       { key: 'type', label: 'Type', type: 'badge' }, { key: 'dailyWage', label: 'Daily wage', type: 'money' },
@@ -105,6 +121,9 @@ export const MODULES = {
 
   payroll: {
     title: 'Payroll', singular: 'Payroll', endpoint: 'payroll', perm: 'payroll', noEdit: true, noDelete: true,
+    filters: [
+      { name: 'status', label: 'Payment', options: status('pending', 'paid') },
+    ],
     columns: [
       { key: 'code', label: 'Payroll ID' }, { key: 'employee.name', label: 'Employee' },
       { key: 'employee.type', label: 'Type', type: 'badge' }, { key: 'month', label: 'Month' },
@@ -122,6 +141,10 @@ export const MODULES = {
 
   materials: {
     title: 'Materials & Inventory', singular: 'Material', endpoint: 'materials', perm: 'materials',
+    filters: [
+      { name: 'category', label: 'Category', options: status('Civil', 'Electrical', 'Plumbing', 'Finishing', 'Paint', 'General') },
+      { name: 'isActive', label: 'Active', options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }] },
+    ],
     columns: [
       { key: 'name', label: 'Material' }, { key: 'category', label: 'Category' }, { key: 'unit', label: 'Unit' },
       { key: 'stock', label: 'Stock', type: 'stock' }, { key: 'minStock', label: 'Min. stock', type: 'number' },
@@ -140,6 +163,11 @@ export const MODULES = {
 
   stock: {
     title: 'Stock Movement', singular: 'Stock entry', endpoint: 'stock', perm: 'stock', noEdit: true, noDelete: true,
+    filters: [
+      { name: 'type', label: 'Type', options: status('IN', 'OUT') },
+      projectFilter,
+      { name: 'material', label: 'Material', type: 'ref', endpoint: 'materials', optionLabel: 'name', perm: 'materials' },
+    ],
     columns: [
       { key: 'date', label: 'Date', type: 'date' }, { key: 'material.name', label: 'Material' },
       { key: 'type', label: 'Type', type: 'badge' }, { key: 'quantity', label: 'Qty', type: 'number' },
@@ -157,6 +185,10 @@ export const MODULES = {
 
   'purchase-requests': {
     title: 'Purchase Requests', singular: 'Purchase request', endpoint: 'purchase-requests', perm: 'purchaseRequests',
+    filters: [
+      projectFilter,
+      { name: 'status', label: 'Status', options: status('pending', 'approved', 'rejected', 'ordered') },
+    ],
     columns: [
       { key: 'code', label: 'PR no.' }, { key: 'project.name', label: 'Project' }, { key: 'material.name', label: 'Material' },
       { key: 'quantity', label: 'Qty', type: 'number' }, { key: 'requiredBy', label: 'Required by', type: 'date' },
@@ -164,9 +196,8 @@ export const MODULES = {
     ],
     fields: [
       { ...projectRef, required: true },
-      { name: 'material', label: 'Material', type: 'ref', required: true, ref: { endpoint: 'materials', query: { isActive: true }, label: 'name', perm: 'materials' } },
-      { name: 'quantity', label: 'Quantity', type: 'number', required: true },
       { name: 'requiredBy', label: 'Required by', type: 'date' },
+      { name: 'items', label: 'Requested materials (multi-item)', type: 'items', ref: { endpoint: 'materials', query: { isActive: true }, label: 'name', perm: 'materials' }, full: true },
       { name: 'note', label: 'Note', type: 'textarea', full: true },
     ],
     actions: [
@@ -177,6 +208,10 @@ export const MODULES = {
 
   quotations: {
     title: 'Quotations', singular: 'Quotation', endpoint: 'quotations', perm: 'quotations',
+    filters: [
+      { name: 'status', label: 'Status', options: status('received', 'selected', 'rejected') },
+      { name: 'vendor', label: 'Vendor', type: 'ref', endpoint: 'parties', query: { type: 'vendor' }, optionLabel: 'name', perm: 'parties' },
+    ],
     columns: [
       { key: 'purchaseRequest.code', label: 'PR no.' }, { key: 'purchaseRequest.material.name', label: 'Material' },
       { key: 'vendor.name', label: 'Vendor' }, { key: 'rate', label: 'Rate', type: 'money' },
@@ -186,7 +221,10 @@ export const MODULES = {
     fields: [
       { name: 'purchaseRequest', label: 'Purchase request', type: 'ref', required: true, ref: { endpoint: 'purchase-requests', query: { status: 'approved' }, label: 'code', perm: 'purchaseRequests' } },
       { name: 'vendor', label: 'Vendor', type: 'ref', required: true, ref: { endpoint: 'parties', query: { type: 'vendor' }, label: 'name', perm: 'parties' } },
-      { name: 'rate', label: 'Rate per unit (₹)', type: 'number', required: true },
+      { name: 'rate', label: 'Unit rate (₹)', type: 'number', required: true },
+      { name: 'discountPercent', label: 'Discount (%)', type: 'number', default: 0 },
+      { name: 'gstPercent', label: 'GST (%)', type: 'number', default: 18 },
+      { name: 'freightCharges', label: 'Freight charges (₹)', type: 'number', default: 0 },
       { name: 'deliveryDays', label: 'Delivery in (days)', type: 'number' },
       { name: 'validTill', label: 'Valid till', type: 'date' },
       { name: 'note', label: 'Note', type: 'textarea', full: true },
@@ -197,7 +235,12 @@ export const MODULES = {
   },
 
   'purchase-orders': {
-    title: 'Purchase Orders', singular: 'Purchase order', endpoint: 'purchase-orders', perm: 'purchaseOrders',
+    title: 'Purchase Orders', singular: 'Purchase order', endpoint: 'purchase-orders', perm: 'purchaseOrders', detailRoute: true,
+    filters: [
+      projectFilter,
+      { name: 'status', label: 'Status', options: status('draft', 'approved', 'partially_received', 'received', 'cancelled') },
+      { name: 'vendor', label: 'Vendor', type: 'ref', endpoint: 'parties', query: { type: 'vendor' }, optionLabel: 'name', perm: 'parties' },
+    ],
     columns: [
       { key: 'code', label: 'PO no.' }, { key: 'project.name', label: 'Project' }, { key: 'vendor.name', label: 'Vendor' },
       { key: 'material.name', label: 'Material' }, { key: 'quantity', label: 'Qty', type: 'number' },
@@ -207,10 +250,10 @@ export const MODULES = {
     fields: [
       { ...projectRef, required: true },
       { name: 'vendor', label: 'Vendor', type: 'ref', required: true, ref: { endpoint: 'parties', query: { type: 'vendor' }, label: 'name', perm: 'parties' } },
-      { name: 'material', label: 'Material', type: 'ref', required: true, ref: { endpoint: 'materials', query: { isActive: true }, label: 'name', perm: 'materials' } },
-      { name: 'quantity', label: 'Quantity', type: 'number', required: true },
-      { name: 'rate', label: 'Rate (₹)', type: 'number', required: true },
       { name: 'expectedDate', label: 'Expected delivery', type: 'date' },
+      { name: 'items', label: 'Order line items (multi-item)', type: 'items', hasPricing: true, ref: { endpoint: 'materials', query: { isActive: true }, label: 'name', perm: 'materials' }, full: true },
+      { name: 'freightCharges', label: 'Freight charges (₹)', type: 'number', default: 0 },
+      { name: 'otherCharges', label: 'Other charges (₹)', type: 'number', default: 0 },
       { name: 'status', label: 'Status', type: 'select', options: status('draft', 'approved', 'cancelled'), default: 'draft', hideOnCreate: true },
       { name: 'note', label: 'Note', type: 'textarea', full: true },
     ],
@@ -233,6 +276,72 @@ export const MODULES = {
     ],
   },
 
+  contractors: {
+    title: 'Contractor Management', singular: 'Contractor', endpoint: 'parties', perm: 'parties', query: { type: 'contractor' }, defaults: { type: 'contractor' },
+    columns: [
+      { key: 'name', label: 'Contractor' }, { key: 'contactPerson', label: 'Contact person' }, { key: 'phone', label: 'Phone' },
+      { key: 'email', label: 'Email' }, { key: 'gstin', label: 'GSTIN' }, { key: 'address', label: 'Address' },
+    ],
+    fields: [
+      { name: 'name', label: 'Contractor / Agency name', required: true }, { name: 'contactPerson', label: 'Contact person' },
+      { name: 'phone', label: 'Phone' }, { name: 'email', label: 'Email', type: 'email' }, { name: 'gstin', label: 'GSTIN' },
+      { name: 'address', label: 'Address', type: 'textarea', full: true },
+    ],
+  },
+
+  boq: {
+    title: 'BOQ & Cost Estimation', singular: 'BOQ', endpoint: 'boq', perm: 'boq',
+    filters: [
+      projectFilter,
+      { name: 'status', label: 'Status', options: status('draft', 'approved', 'revised') },
+    ],
+    columns: [
+      { key: 'code', label: 'BOQ Code' }, { key: 'title', label: 'Title' }, { key: 'project.name', label: 'Project' },
+      { key: 'revision', label: 'Rev.', type: 'number' }, { key: 'estimatedTotal', label: 'Estimated Cost', type: 'money' },
+      { key: 'status', label: 'Status', type: 'badge' },
+    ],
+    fields: [
+      { name: 'title', label: 'BOQ Title', required: true },
+      { ...projectRef, required: true },
+      { name: 'items', label: 'Bill of Quantities Line Items', type: 'items', freeText: true, hasPricing: true, full: true },
+      { name: 'notes', label: 'Notes & Assumptions', type: 'textarea', full: true },
+    ],
+    actions: [
+      { label: 'Approve', show: (r) => r.status === 'draft', method: 'put', body: { status: 'approved' } },
+      { label: 'New Revision', show: (r) => r.status !== 'revised', method: 'post', url: (r) => `/boq/${r._id}/revise`, perm: 'boq', act: 'c' },
+    ],
+  },
+
+  'contractor-bills': {
+    title: 'Contractor Billing', singular: 'Contractor bill', endpoint: 'contractor-bills', perm: 'contractorBills',
+    filters: [
+      projectFilter,
+      { name: 'status', label: 'Status', options: status('submitted', 'approved', 'paid', 'rejected') },
+    ],
+    columns: [
+      { key: 'code', label: 'Bill Code' }, { key: 'project.name', label: 'Project' }, { key: 'contractor.name', label: 'Contractor' },
+      { key: 'billDate', label: 'Bill Date', type: 'date' }, { key: 'grossAmount', label: 'Gross', type: 'money' },
+      { key: 'netPayable', label: 'Net Payable', type: 'money' }, { key: 'status', label: 'Status', type: 'badge' },
+    ],
+    fields: [
+      { ...projectRef, required: true },
+      { name: 'contractor', label: 'Contractor', type: 'ref', required: true, ref: { endpoint: 'parties', query: { type: 'contractor' }, label: 'name', perm: 'parties' } },
+      { name: 'billNumber', label: 'RA Bill / Invoice No.' },
+      { name: 'billDate', label: 'Bill Date', type: 'date', today: true },
+      { name: 'grossAmount', label: 'Gross Work Value (₹)', type: 'number', required: true },
+      { name: 'gstPercent', label: 'GST (%)', type: 'number', default: 18 },
+      { name: 'retentionPercent', label: 'Retention (%)', type: 'number', default: 5 },
+      { name: 'tdsPercent', label: 'TDS (%)', type: 'number', default: 2 },
+      { name: 'workDescription', label: 'Work Description', type: 'textarea', required: true, full: true },
+      { name: 'notes', label: 'Remarks', type: 'textarea', full: true },
+    ],
+    actions: [
+      { label: 'Approve', show: (r) => r.status === 'submitted', method: 'put', body: { status: 'approved' } },
+      { label: 'Reject', show: (r) => r.status === 'submitted', method: 'put', body: { status: 'rejected' }, danger: true },
+      { label: 'Mark Paid', show: (r) => r.status === 'approved', method: 'post', url: (r) => `/contractor-bills/${r._id}/pay` },
+    ],
+  },
+
   clients: {
     title: 'Client Management', singular: 'Client', endpoint: 'parties', perm: 'parties', query: { type: 'client' }, defaults: { type: 'client' },
     columns: [
@@ -248,27 +357,38 @@ export const MODULES = {
 
   transactions: {
     title: 'Finance & Accounts', singular: 'Transaction', endpoint: 'transactions', perm: 'transactions',
+    filters: [
+      projectFilter,
+      { name: 'type', label: 'Type', options: status('income', 'expense') },
+      { name: 'paymentStatus', label: 'Payment', options: status('paid', 'partial', 'pending') },
+      { name: 'category', label: 'Category', options: status('Client Payment', 'Material Purchase', 'Vendor Payment', 'Contractor Bill', 'Labour Wages', 'Salary', 'Petty Cash', 'Equipment', 'GST / Tax', 'Other') },
+    ],
     columns: [
       { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'Type', type: 'badge' }, { key: 'category', label: 'Category' },
       { key: 'project.name', label: 'Project' }, { key: 'party.name', label: 'Party' }, { key: 'amount', label: 'Amount', type: 'money' },
+      { key: 'paidAmount', label: 'Paid', type: 'money' }, { key: 'paymentMode', label: 'Mode', type: 'badge' },
       { key: 'paymentStatus', label: 'Payment', type: 'badge' }, { key: 'reference', label: 'Ref.' },
     ],
     fields: [
       { name: 'type', label: 'Type', type: 'select', options: status('income', 'expense'), default: 'expense', required: true },
-      { name: 'category', label: 'Category', type: 'select', options: status('Client Payment', 'Material Purchase', 'Vendor Payment', 'Labour Wages', 'Salary', 'Petty Cash', 'Equipment', 'GST / Tax', 'Other'), default: 'Other' },
+      { name: 'category', label: 'Category', type: 'select', options: status('Client Payment', 'Material Purchase', 'Vendor Payment', 'Contractor Bill', 'Labour Wages', 'Salary', 'Petty Cash', 'Equipment', 'GST / Tax', 'Other'), default: 'Other' },
       { name: 'amount', label: 'Amount (₹)', type: 'number', required: true },
       { name: 'date', label: 'Date', type: 'date', today: true },
       projectRef,
       { name: 'party', label: 'Client / Vendor', type: 'ref', ref: { endpoint: 'parties', label: 'name', perm: 'parties' } },
-      { name: 'paymentStatus', label: 'Payment status', type: 'select', options: status('paid', 'pending'), default: 'paid' },
+      { name: 'paymentStatus', label: 'Payment status', type: 'select', options: status('paid', 'partial', 'pending'), default: 'paid' },
+      { name: 'paidAmount', label: 'Paid amount (₹, for partial)', type: 'number' },
+      { name: 'paymentMode', label: 'Payment mode', type: 'select', options: status('neft', 'rtgs', 'upi', 'cheque', 'cash', 'bank_transfer'), default: 'neft' },
+      { name: 'paymentDate', label: 'Payment date', type: 'date', today: true },
       { name: 'reference', label: 'Reference / invoice no.' },
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
-    actions: [{ label: 'Mark paid', show: (r) => r.paymentStatus === 'pending', method: 'put', body: { paymentStatus: 'paid' } }],
+    actions: [],
   },
 
   'site-reports': {
     title: 'Site Management', singular: 'Daily site report', endpoint: 'site-reports', perm: 'siteReports',
+    filters: [projectFilter],
     columns: [
       { key: 'date', label: 'Date', type: 'date' }, { key: 'project.name', label: 'Project' }, { key: 'workCompleted', label: 'Work completed' },
       { key: 'workersPresent', label: 'Workers', type: 'number' }, { key: 'material.name', label: 'Material used' },
@@ -289,6 +409,12 @@ export const MODULES = {
 
   quality: {
     title: 'Quality Management', singular: 'Quality record', endpoint: 'quality', perm: 'quality',
+    filters: [
+      projectFilter,
+      { name: 'type', label: 'Type', options: status('inspection', 'defect') },
+      { name: 'severity', label: 'Severity', options: status('low', 'medium', 'high') },
+      { name: 'status', label: 'Status', options: status('open', 'in_review', 'resolved', 'approved') },
+    ],
     columns: [
       { key: 'date', label: 'Date', type: 'date' }, { key: 'title', label: 'Title' }, { key: 'project.name', label: 'Project' },
       { key: 'type', label: 'Type', type: 'badge' }, { key: 'severity', label: 'Severity', type: 'badge' }, { key: 'status', label: 'Status', type: 'badge' },
@@ -299,6 +425,7 @@ export const MODULES = {
       { name: 'type', label: 'Type', type: 'select', options: status('inspection', 'defect'), default: 'inspection' },
       { name: 'severity', label: 'Severity', type: 'select', options: status('low', 'medium', 'high'), default: 'low' },
       { name: 'status', label: 'Status', type: 'select', options: status('open', 'in_review', 'resolved', 'approved'), default: 'open' },
+      { name: 'checklistItems', label: 'Site inspection checklist', type: 'checklist', full: true },
       { name: 'remarks', label: 'Remarks', type: 'textarea', full: true },
     ],
     actions: [{ label: 'Resolve', show: (r) => ['open', 'in_review'].includes(r.status), method: 'put', body: { status: 'resolved' } }],
@@ -306,6 +433,12 @@ export const MODULES = {
 
   safety: {
     title: 'Safety Management', singular: 'Safety record', endpoint: 'safety', perm: 'safety',
+    filters: [
+      projectFilter,
+      { name: 'type', label: 'Type', options: status('incident', 'checklist', 'equipment') },
+      { name: 'severity', label: 'Severity', options: status('low', 'medium', 'high') },
+      { name: 'status', label: 'Status', options: status('open', 'closed') },
+    ],
     columns: [
       { key: 'date', label: 'Date', type: 'date' }, { key: 'title', label: 'Title' }, { key: 'project.name', label: 'Project' },
       { key: 'type', label: 'Type', type: 'badge' }, { key: 'severity', label: 'Severity', type: 'badge' }, { key: 'status', label: 'Status', type: 'badge' },
@@ -316,6 +449,7 @@ export const MODULES = {
       { name: 'type', label: 'Type', type: 'select', options: status('incident', 'checklist', 'equipment'), default: 'checklist' },
       { name: 'severity', label: 'Severity', type: 'select', options: status('low', 'medium', 'high'), default: 'low' },
       { name: 'status', label: 'Status', type: 'select', options: status('open', 'closed'), default: 'open' },
+      { name: 'checklistItems', label: 'Safety inspection checklist', type: 'checklist', full: true },
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
     actions: [{ label: 'Close', show: (r) => r.status === 'open', method: 'put', body: { status: 'closed' } }],
@@ -323,6 +457,10 @@ export const MODULES = {
 
   equipment: {
     title: 'Equipment', singular: 'Equipment', endpoint: 'equipment', perm: 'equipment',
+    filters: [
+      { name: 'status', label: 'Status', options: status('available', 'in_use', 'maintenance', 'retired') },
+      projectFilter,
+    ],
     columns: [
       { key: 'code', label: 'Code' }, { key: 'name', label: 'Equipment' }, { key: 'type', label: 'Type' },
       { key: 'ownership', label: 'Ownership', type: 'badge' }, { key: 'project.name', label: 'Project' },
@@ -340,6 +478,10 @@ export const MODULES = {
 
   documents: {
     title: 'Documents', singular: 'Document', endpoint: 'documents', perm: 'documents', download: true,
+    filters: [
+      projectFilter,
+      { name: 'category', label: 'Category', options: status('Building plan', 'Drawing', 'Contract', 'Quotation', 'Invoice', 'Agreement', 'Approval', 'Other') },
+    ],
     columns: [
       { key: 'title', label: 'Title' }, { key: 'category', label: 'Category' }, { key: 'project.name', label: 'Project' },
       { key: 'originalName', label: 'File' }, { key: 'visibleToClient', label: 'Client can view', type: 'bool' },
@@ -356,6 +498,10 @@ export const MODULES = {
 
   'audit-logs': {
     title: 'Audit Logs', singular: 'Audit log', endpoint: 'audit-logs', perm: 'auditLogs', noEdit: true, noDelete: true,
+    filters: [
+      { name: 'action', label: 'Action', options: status('create', 'update', 'delete') },
+      { name: 'module', label: 'Module', options: status('project', 'task', 'sitereport', 'employee', 'attendance', 'payroll', 'material', 'stockmovement', 'purchaserequest', 'quotation', 'purchaseorder', 'party', 'transaction', 'quality', 'safety', 'equipment', 'projectdocument', 'user', 'rolepermission') },
+    ],
     columns: [
       { key: 'createdAt', label: 'Date & time', type: 'date' }, { key: 'actor.name', label: 'User' },
       { key: 'action', label: 'Action', type: 'badge' }, { key: 'module', label: 'Module' },
@@ -366,6 +512,10 @@ export const MODULES = {
 
   users: {
     title: 'Users', singular: 'User', endpoint: 'users', perm: 'users',
+    filters: [
+      { name: 'role', label: 'Role', options: ROLE_OPTIONS },
+      { name: 'isActive', label: 'Status', options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Disabled' }] },
+    ],
     columns: [
       { key: 'name', label: 'Name' }, { key: 'email', label: 'Email' }, { key: 'role', label: 'Role', type: 'badge' },
       { key: 'phone', label: 'Phone' }, { key: 'isActive', label: 'Active', type: 'bool' },
@@ -383,11 +533,17 @@ export const MODULES = {
 
 // Reports page tabs
 export const REPORTS = [
+  { type: 'project-performance', label: 'Project performance', perm: 'projects' },
+  { type: 'budget-vs-actual', label: 'Budget vs actual', perm: 'transactions', dates: true },
   { type: 'project-expenses', label: 'Project expenses', perm: 'transactions', dates: true },
   { type: 'profit-loss', label: 'Profit & loss', perm: 'transactions', dates: true },
   { type: 'pending-payments', label: 'Pending payments', perm: 'transactions' },
   { type: 'material-consumption', label: 'Material consumption', perm: 'stock', dates: true },
+  { type: 'stock-valuation', label: 'Stock valuation', perm: 'materials' },
   { type: 'purchases', label: 'Purchases', perm: 'purchaseOrders', dates: true },
+  { type: 'contractor-payments', label: 'Contractor payments', perm: 'contractorBills', dates: true },
+  { type: 'equipment-utilization', label: 'Equipment utilization', perm: 'equipment' },
+  { type: 'quality-safety', label: 'Quality & safety', perm: 'quality', dates: true },
   { type: 'labour-cost', label: 'Labour cost', perm: 'employees', dates: true },
   { type: 'payroll-summary', label: 'Payroll summary', perm: 'payroll', dates: true },
   { type: 'attendance', label: 'Attendance', perm: 'attendance', dates: true },

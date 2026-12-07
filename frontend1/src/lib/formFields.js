@@ -44,6 +44,7 @@ export function placeholderFor(f) {
 
 const GROUPS = [
   { id: 'basic', title: 'Basic details', test: (f) => ['ref', 'multiref', 'select', 'email', 'password', 'text', undefined].includes(f.type) },
+  { id: 'items', title: 'Line items & checklist', test: (f) => ['items', 'checklist'].includes(f.type) },
   { id: 'numbers', title: 'Quantity & amount', test: (f) => f.type === 'number' },
   { id: 'dates', title: 'Dates', test: (f) => f.type === 'date' },
   { id: 'notes', title: 'Description', test: (f) => f.type === 'textarea' },

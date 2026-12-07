@@ -1,12 +1,17 @@
 // Sidebar structure. Every item is only shown when the role has READ permission on `perm`.
 export const NAV = [
-  { group: 'Overview', items: [{ label: 'Dashboard', href: '/dashboard', icon: 'LayoutDashboard', perm: 'dashboard' }] },
+  { group: 'Overview', items: [
+    { label: 'Dashboard', href: '/dashboard', icon: 'LayoutDashboard', perm: 'dashboard' },
+    { label: 'Approvals Center', href: '/approvals', icon: 'CheckSquare', perm: 'dashboard' },
+  ] },
   { group: 'Project Management', items: [
     { label: 'Projects', href: '/projects', icon: 'FolderKanban', perm: 'projects' },
+    { label: 'BOQ & Estimation', href: '/boq', icon: 'Calculator', perm: 'boq' },
     { label: 'Planning & Scheduling', href: '/tasks', icon: 'CalendarRange', perm: 'tasks' },
   ] },
   { group: 'Workforce', items: [
     { label: 'Employees & Labour', href: '/employees', icon: 'Users', perm: 'employees' },
+    { label: 'Contractors', href: '/contractors', icon: 'UserCheck', perm: 'parties' },
     { label: 'Attendance', href: '/attendance', icon: 'CalendarCheck', perm: 'attendance' },
     { label: 'Payroll', href: '/payroll', icon: 'WalletCards', perm: 'payroll' },
   ] },
@@ -20,6 +25,7 @@ export const NAV = [
   ] },
   { group: 'Finance', items: [
     { label: 'Finance & Accounts', href: '/transactions', icon: 'Wallet', perm: 'transactions' },
+    { label: 'Contractor Billing', href: '/contractor-bills', icon: 'Receipt', perm: 'contractorBills' },
     { label: 'Clients', href: '/clients', icon: 'Handshake', perm: 'parties' },
   ] },
   { group: 'Operations', items: [

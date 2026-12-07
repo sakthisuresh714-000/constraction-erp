@@ -7,25 +7,41 @@ const Attendance = require('../models/Attendance');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
 const { notifyUsers } = require('../utils/notifications');
+const { isValidId } = require('../utils/sanitize');
 
 async function validateAssignedProjects(ids = []) {
   if (!Array.isArray(ids)) throw httpError(400, 'Assigned projects must be a list');
-  if (!ids.length) return;
-  const count = await Project.countDocuments({ _id: { $in: ids } });
-  if (count !== ids.length) throw httpError(400, 'One or more assigned projects do not exist');
+  const uniqueIds = [...new Set(ids.map(String))];
+  if (!uniqueIds.length) return [];
+  if (uniqueIds.some((id) => !isValidId(id))) throw httpError(400, 'One or more assigned project IDs are invalid');
+  const count = await Project.countDocuments({ _id: { $in: uniqueIds } });
+  if (count !== uniqueIds.length) throw httpError(400, 'One or more assigned projects do not exist');
+  return uniqueIds;
 }
 
 module.exports = crud(User, {
   searchFields: ['name', 'email'],
   filterFields: ['role', 'isActive'],
-  beforeCreate: async (req, body) => { await validateAssignedProjects(body.assignedProjects || []); },
+  beforeCreate: async (req, body) => {
+    delete body.tokenVersion;
+    delete body.passwordChangedAt;
+    body.assignedProjects = await validateAssignedProjects(body.assignedProjects || []);
+  },
   beforeUpdate: async (req, body, doc) => {
-    if (body.assignedProjects !== undefined) await validateAssignedProjects(body.assignedProjects);
+    delete body.tokenVersion;
+    delete body.passwordChangedAt;
+    if (body.assignedProjects !== undefined) body.assignedProjects = await validateAssignedProjects(body.assignedProjects);
     req._previousAssignedProjects = (doc.assignedProjects || []).map(String).sort().join(',');
     if (!body.password) delete body.password; // blank = keep old password
     const isSelf = String(doc._id) === String(req.user._id);
     if (isSelf && ((body.role && body.role !== doc.role) || body.isActive === false || body.isActive === 'false')) {
       throw httpError(400, 'You cannot change your own role or disable your own account');
+    }
+    const roleChanged = body.role && body.role !== doc.role;
+    const deactivated = body.isActive === false || body.isActive === 'false';
+    if (body.password || roleChanged || deactivated) {
+      const current = await User.findById(doc._id).select('+tokenVersion');
+      doc.tokenVersion = (current?.tokenVersion ?? 0) + 1;
     }
   },
   afterCreate: async (doc) => {

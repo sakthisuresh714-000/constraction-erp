@@ -7,6 +7,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const httpError = require('../utils/httpError');
 const scopes = require('../utils/scopes');
 const { notifyUsers } = require('../utils/notifications');
+const { assertValidId, safeString } = require('../utils/sanitize');
 
 const POPULATE = [
   { path: 'employee', select: 'name code type designation dailyWage' },
@@ -52,10 +53,14 @@ const allowedProjects = async (req) => {
 const buildFilter = async (req, { date, from, to, project, status, approvalStatus } = {}) => {
   const q = {};
   const allowed = await allowedProjects(req);
-  if (project && project !== 'office') {
-    if (allowed && !allowed.includes(String(project))) q.project = { $in: [] };
-    else q.project = project;
-  } else if (project === 'office') {
+  const projectStr = safeString(project);
+  const statusStr = safeString(status);
+  const approvalStr = safeString(approvalStatus);
+  if (projectStr && projectStr !== 'office') {
+    assertValidId(projectStr, 'project ID');
+    if (allowed && !allowed.includes(projectStr)) q.project = { $in: [] };
+    else q.project = projectStr;
+  } else if (projectStr === 'office') {
     q.project = allowed ? { $in: [] } : null;
   } else if (allowed) {
     q.project = { $in: allowed };
@@ -66,8 +71,8 @@ const buildFilter = async (req, { date, from, to, project, status, approvalStatu
     if (from) q.date.$gte = dayStart(from);
     if (to) q.date.$lt = nextDay(dayStart(to));
   }
-  if (status && STATUSES.includes(status)) q.status = status;
-  if (approvalStatus) q.approvalStatus = approvalStatus;
+  if (statusStr && STATUSES.includes(statusStr)) q.status = statusStr;
+  if (approvalStr && ['pending', 'approved', 'rejected'].includes(approvalStr)) q.approvalStatus = approvalStr;
   return q;
 };
 
@@ -127,9 +132,14 @@ const list = asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(500, parseInt(req.query.limit, 10) || 100);
   const q = await buildFilter(req, req.query);
-  if (req.query.employee) q.employee = req.query.employee;
-  if (req.query.search) {
-    const ids = await Employee.find({ $or: [{ name: { $regex: esc(req.query.search), $options: 'i' } }, { code: { $regex: esc(req.query.search), $options: 'i' } }] }).select('_id');
+  const employeeId = safeString(req.query.employee);
+  if (employeeId) {
+    assertValidId(employeeId, 'employee ID');
+    q.employee = employeeId;
+  }
+  const search = safeString(req.query.search);
+  if (search) {
+    const ids = await Employee.find({ $or: [{ name: { $regex: esc(search), $options: 'i' } }, { code: { $regex: esc(search), $options: 'i' } }] }).select('_id');
     q.employee = { $in: ids.map((e) => e._id) };
   }
   const [docs, total] = await Promise.all([
@@ -204,22 +214,28 @@ const bulk = asyncHandler(async (req, res) => {
   let created = 0, updated = 0;
   const skipped = [];
   for (const r of records) {
-    const id = String(r.employee);
+    const id = String(r.employee || '');
     if (!valid.has(id)) { skipped.push({ employee: id, reason: 'Not an active worker of this project' }); continue; }
     if (!STATUSES.includes(r.status)) { skipped.push({ employee: id, reason: 'Invalid status' }); continue; }
     const present = ['present', 'half_day'].includes(r.status);
-    const fields = {
-      status: r.status,
-      checkIn: present ? cleanTime(r.checkIn, 'Check-in') : undefined,
-      checkOut: present ? cleanTime(r.checkOut, 'Check-out') : undefined,
-      overtimeHours: present ? cleanOT(r.overtimeHours) : 0,
-      remarks: r.remarks ? String(r.remarks).slice(0, 300) : undefined,
-      site: site || undefined,
-      project: isOffice ? undefined : project,
-      approvalStatus: auto ? 'approved' : 'pending',
-      approvedBy: auto ? req.user._id : undefined,
-      approvedAt: auto ? new Date() : undefined,
-    };
+    let fields;
+    try {
+      fields = {
+        status: r.status,
+        checkIn: present ? cleanTime(r.checkIn, 'Check-in') : undefined,
+        checkOut: present ? cleanTime(r.checkOut, 'Check-out') : undefined,
+        overtimeHours: present ? cleanOT(r.overtimeHours) : 0,
+        remarks: r.remarks ? String(r.remarks).slice(0, 300) : undefined,
+        site: site || undefined,
+        project: isOffice ? undefined : project,
+        approvalStatus: auto ? 'approved' : 'pending',
+        approvedBy: auto ? req.user._id : undefined,
+        approvedAt: auto ? new Date() : undefined,
+      };
+    } catch (validationErr) {
+      skipped.push({ employee: id, reason: validationErr.message });
+      continue;
+    }
     if (fields.checkIn && fields.checkOut && fields.checkOut <= fields.checkIn) { skipped.push({ employee: id, reason: 'Check-out must be after check-in' }); continue; }
     const current = await Attendance.findOne({ employee: id, date });
     if (current) {
@@ -260,6 +276,7 @@ const approve = asyncHandler(async (req, res) => {
   const { ids, status = 'approved' } = req.body;
   if (!['approved', 'rejected'].includes(status)) throw httpError(400, 'Invalid status');
   if (!Array.isArray(ids) || !ids.length) throw httpError(400, 'Select at least one attendance record');
+  ids.forEach((id) => assertValidId(id, 'attendance ID'));
   const targets = await Attendance.find({ _id: { $in: ids } }).select('createdBy date project');
   const r = await Attendance.updateMany(
     { _id: { $in: ids } },
@@ -272,7 +289,7 @@ const approve = asyncHandler(async (req, res) => {
     await notifyUsers({
       userIds: markers, title: `Attendance ${status}`,
       message: `${r.modifiedCount} attendance record(s) (${days.length > 1 ? `${days[0]} to ${days[days.length - 1]}` : days[0]}) were ${status} by HR.`,
-      type: status === 'approved' ? 'success' : 'error', href: '/attendance', metadata: { module: 'attendance', status },
+      type: status === 'approved' ? 'success' : 'danger', href: '/attendance', metadata: { module: 'attendance', status },
     });
   }
   res.json({ message: `${r.modifiedCount} record(s) ${status}`, data: { modified: r.modifiedCount } });
