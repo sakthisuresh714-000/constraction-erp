@@ -8,6 +8,7 @@ const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
 const { notifyUsers } = require('../utils/notifications');
 const { isValidId } = require('../utils/sanitize');
+const { syncUserToTeams } = require('../utils/projectAccess');
 
 async function validateAssignedProjects(ids = []) {
   if (!Array.isArray(ids)) throw httpError(400, 'Assigned projects must be a list');
@@ -32,6 +33,7 @@ module.exports = crud(User, {
     delete body.passwordChangedAt;
     if (body.assignedProjects !== undefined) body.assignedProjects = await validateAssignedProjects(body.assignedProjects);
     req._previousAssignedProjects = (doc.assignedProjects || []).map(String).sort().join(',');
+    req._prevAssignedIds = (doc.assignedProjects || []).map(String);
     if (!body.password) delete body.password; // blank = keep old password
     const isSelf = String(doc._id) === String(req.user._id);
     if (isSelf && ((body.role && body.role !== doc.role) || body.isActive === false || body.isActive === 'false')) {
@@ -45,9 +47,11 @@ module.exports = crud(User, {
     }
   },
   afterCreate: async (doc) => {
+    await syncUserToTeams(doc._id, doc.assignedProjects, []);
     if (doc.assignedProjects?.length) await notifyUsers({ userIds: [doc._id], title: 'Projects assigned', message: `You have been assigned to ${doc.assignedProjects.length} project(s).`, type: 'info', href: '/projects' });
   },
   afterUpdate: async (doc, req) => {
+    await syncUserToTeams(doc._id, doc.assignedProjects, req._prevAssignedIds || []);
     const current = (doc.assignedProjects || []).map(String).sort().join(',');
     if (current !== req._previousAssignedProjects && doc.assignedProjects?.length) await notifyUsers({ userIds: [doc._id], title: 'Project assignments updated', message: `Your project assignments have been updated.`, type: 'info', href: '/projects' });
   },

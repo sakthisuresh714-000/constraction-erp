@@ -17,6 +17,7 @@ const Employee = require('../models/Employee');
 const Attendance = require('../models/Attendance');
 const AuditLog = require('../models/AuditLog');
 const asyncHandler = require('../utils/asyncHandler');
+const { syncTeamToUsers } = require('../utils/projectAccess');
 const { assertDateOrder, assertNonNegative } = require('../utils/validators');
 const { isValidId, assertValidId } = require('../utils/sanitize');
 
@@ -68,6 +69,7 @@ const base = crud(Project, {
     }
   },
   beforeUpdate: async (req, body, doc) => {
+    req._prevTeamIds = (doc.teamMembers || []).map(String);
     assertDateOrder(
       body.startDate !== undefined ? body.startDate : doc.startDate,
       body.endDate !== undefined ? body.endDate : doc.endDate,
@@ -106,6 +108,12 @@ const base = crud(Project, {
       }
       body.teamMembers = uniqueIds;
     }
+  },
+  afterCreate: async (doc) => {
+    await syncTeamToUsers(doc._id, doc.teamMembers, []);
+  },
+  afterUpdate: async (doc, req) => {
+    await syncTeamToUsers(doc._id, doc.teamMembers, req._prevTeamIds || []);
   },
   // attach money figures for each project (hidden from clients)
   decorate: async (rows, req) => {
@@ -211,8 +219,10 @@ exports.updateTeam = asyncHandler(async (req, res) => {
     const count = await User.countDocuments({ _id: { $in: uniqueIds }, isActive: true });
     if (count !== uniqueIds.length) throw httpError(400, 'One or more selected users are invalid or inactive');
   }
+  const previousTeamIds = (project.teamMembers || []).map(String);
   project.teamMembers = uniqueIds;
   await project.save();
+  await syncTeamToUsers(project._id, uniqueIds, previousTeamIds);
   const populated = await Project.findById(project._id).populate('teamMembers', 'name role email phone');
   res.json({ data: populated.teamMembers, message: 'Project team updated' });
 });
